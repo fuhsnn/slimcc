@@ -66,6 +66,7 @@ struct Initializer {
     INIT_FLEX_NESTED,
     INIT_COPY,
     INIT_LIST,
+    INIT_OVERLAP,
     INIT_STR_ARRAY,
     INIT_EXPR,
     INIT_TOK,
@@ -73,6 +74,7 @@ struct Initializer {
   } kind;
 
   bool is_root;
+  bool has_brace;
   bool has_copy;
 
   ANON_UNION_START
@@ -84,6 +86,11 @@ struct Initializer {
     int32_t cnt;
     int32_t union_idx;
   } list;
+
+  struct {
+    Initializer *expr;
+    Initializer *list;
+  } ovl;
 
   struct {
     Obj *var;
@@ -182,6 +189,7 @@ static bool *eval_recover;
 static bool eval_strict;
 
 static EvalScope eval_scope;
+static bool init_is_overlap;
 
 static bool is_type_kw(TokenKind kind);
 static bool is_typename(Token *tok);
@@ -514,6 +522,13 @@ static Node *cond_cast(Node *expr) {
 }
 
 static void free_initializers(Initializer *init) {
+  if (init->kind == INIT_OVERLAP) {
+    if (init->ovl.list) {
+      free_initializers(init->ovl.list);
+      free(init->ovl.expr);
+      return;
+    }
+  }
   if (init->kind == INIT_LIST && init->list.cnt) {
     for (int i = 0; i < init->list.cnt; i++)
       free_initializers(&init->list.data[i]);
@@ -588,9 +603,24 @@ static void prepare_array_init(Initializer *init, Type *ty) {
     init->list.data[i].ty = ty->base;
 }
 
-static void prepare_struct_init(Initializer *init, Type *ty) {
+static Initializer *prepare_struct_init(Initializer *init, Type *ty) {
   if (init->kind == INIT_LIST)
-    return;
+    return init;
+
+  if (init->kind == INIT_OVERLAP)
+    return init->ovl.list;
+
+  if (init->kind == INIT_EXPR) {
+    Initializer expr = *init;
+
+    init->kind = INIT_OVERLAP;
+    init->ovl.expr = calloc(2, sizeof(Initializer));
+    init->ovl.expr[0] = expr;
+
+    init->ovl.list = &init->ovl.expr[1];
+    init->ovl.list->ty = init->ty;
+    init = init->ovl.list;
+  }
 
   int len = 0;
   for (Member *mem = ty->members; mem_iter(&mem); mem = mem->next)
@@ -598,7 +628,7 @@ static void prepare_struct_init(Initializer *init, Type *ty) {
 
   init->kind = INIT_LIST;
   if (!(init->list.cnt = len))
-    return;
+    return init;
   init->list.data = calloc(init->list.cnt, sizeof(Initializer));
 
   for (Member *mem = ty->members; mem_iter(&mem); mem = mem->next) {
@@ -611,6 +641,7 @@ static void prepare_struct_init(Initializer *init, Type *ty) {
     }
     child->ty = mem->ty;
   }
+  return init;
 }
 
 static VarScope *push_var_scope(const char *key, int keylen, Obj *var) {
@@ -2192,7 +2223,7 @@ static void designation(Token **rest, Token *tok, Initializer *init, bool post_b
       error_tok(tok, "field designator not in struct or union initializer");
 
     Member *mem = struct_designator(&tok, tok->next, init->ty);
-    prepare_struct_init(init, init->ty);
+    init = prepare_struct_init(init, init->ty);
 
     if (init->ty->kind == TY_UNION) {
       init->list.union_idx = mem->idx;
@@ -2307,6 +2338,8 @@ static bool is_num_seq(Token **rest, Token *tok, int32_t *val) {
 
 static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr) {
   bool has_brace = !expr && consume_tk(&tok, tok, TK_LCURLY);
+  init->has_brace |= has_brace;
+
   if (has_brace && consume_tk(rest, tok, TK_RCURLY)) {
     if (init->kind == INIT_FLEX)
       init->ty = array_of(init->ty->base, 0);
@@ -2375,7 +2408,7 @@ static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr
         error_tok(tok, "incompatible types");
       }
     }
-    prepare_struct_init(init, init->ty);
+    init = prepare_struct_init(init, init->ty);
     aggregate_initializer(rest, tok, init, expr, has_brace);
     return;
   }
@@ -2475,11 +2508,40 @@ static Node *init_num_tok(Initializer *init, Node *node) {
   return init->expr;
 }
 
+static bool init_wipe_overlap(Initializer *init) {
+  if (init->ty->size <= 0)
+    return false;
+
+  switch (init->kind) {
+  case INIT_NONE:
+  case INIT_FLEX:
+  case INIT_FLEX_NESTED: return init->has_brace;
+  case INIT_LIST:        return init->has_brace || init->ty->kind == TY_UNION;
+  }
+  return true;
+}
+
 static void create_lvar_init(Node **cur, Initializer *init, InitDesg *desg, Token *tok) {
+  if (init_is_overlap && init_wipe_overlap(init)) {
+    Node *n = new_unary(ND_MEMZERO, init_desg_expr(desg, tok), tok);
+    add_type(n->m.lhs);
+    n->ty = ty_void;
+    (*cur) = (*cur)->next = n;
+  }
+
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
   case INIT_FLEX_NESTED: {
+    return;
+  }
+  case INIT_OVERLAP: {
+    create_lvar_init(cur, init->ovl.expr, desg, tok);
+
+    bool prv = init_is_overlap;
+    init_is_overlap = true;
+    create_lvar_init(cur, init->ovl.list, desg, tok);
+    init_is_overlap = prv;
     return;
   }
   case INIT_TOK:
@@ -2653,10 +2715,36 @@ static long_double_t read_double_buf(char *buf, Type *ty) {
 }
 
 static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int64_t ofs) {
+  if (init_is_overlap && init_wipe_overlap(init)) {
+    memset(buf + ofs, 0, init->ty->size);
+
+    for (Relocation *r = *cur; r->prev; r = r->prev) {
+      if (ofs >= r->offset + 8)
+        break;
+      if (ofs + init->ty->size <= r->offset)
+        continue;
+
+      if (*cur == r)
+        *cur = r->prev;
+      else
+        r->next->prev = r->prev;
+      r->prev->next = r->next;
+    }
+  }
+
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
   case INIT_FLEX_NESTED: {
+    return;
+  }
+  case INIT_OVERLAP: {
+    write_gvar_data(cur, init->ovl.expr, buf, ofs);
+
+    bool prv = init_is_overlap;
+    init_is_overlap = true;
+    write_gvar_data(cur, init->ovl.list, buf, ofs);
+    init_is_overlap = prv;
     return;
   }
   case INIT_TOK:
@@ -2683,8 +2771,10 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int6
         char *data = var->init_data ? var->init_data : var->constexpr_data;
         for (int pos = 0; pos < end;) {
           if (srel && srel->offset == pos + sofs) {
-            Relocation *rel = arena_calloc(fnctx ? &ast_arena : &cc1_arena,
+            Relocation *rel = arena_malloc(fnctx ? &ast_arena : &cc1_arena,
                                            sizeof(Relocation));
+            rel->next = NULL;
+            rel->prev = *cur;
             rel->offset = pos + ofs;
             rel->label = srel->label;
             rel->var = srel->var;
@@ -2706,7 +2796,9 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int6
                                                                       : EV_LABEL};
       int64_t val = eval2(node, &ctx);
       if (ctx.label || ctx.var) {
-        Relocation *rel = arena_calloc(fnctx ? &ast_arena : &cc1_arena, sizeof(Relocation));
+        Relocation *rel = arena_malloc(fnctx ? &ast_arena : &cc1_arena, sizeof(Relocation));
+        rel->next = NULL;
+        rel->prev = *cur;
         rel->offset = ofs;
         rel->label = ctx.label;
         rel->var = ctx.var;
