@@ -2504,6 +2504,12 @@ static void gen_expr2(Node *node, bool is_void) {
     gen_cast(node);
     return;
   }
+  case ND_MEMZERO: {
+    gen_addr(node->m.lhs);
+    Printstn("mov %%rax, %%rcx");
+    gen_mem_zero(0, "%rcx", node->m.lhs->ty->size);
+    return;
+  }
   case ND_INIT_SEQ:
     gen_mem_zero(node->m.var->ofs, node->m.var->ptr, node->m.var->ty->size);
     for (Node *n = node->m.lhs; n; n = n->next)
