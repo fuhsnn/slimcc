@@ -66,6 +66,7 @@ struct Initializer {
     INIT_FLEX_NESTED,
     INIT_COPY,
     INIT_LIST,
+    INIT_OVERLAP,
     INIT_STR_ARRAY,
     INIT_EXPR,
     INIT_TOK,
@@ -84,6 +85,11 @@ struct Initializer {
     int32_t cnt;
     int32_t union_idx;
   } list;
+
+  struct {
+    Initializer *expr;
+    Initializer *list;
+  } ovl;
 
   struct {
     Obj *var;
@@ -515,6 +521,13 @@ static Node *cond_cast(Node *expr) {
 }
 
 static void free_initializers(Initializer *init) {
+  if (init->kind == INIT_OVERLAP) {
+    if (init->ovl.list) {
+      free_initializers(init->ovl.list);
+      free(init->ovl.expr);
+      return;
+    }
+  }
   if (init->kind == INIT_LIST && init->list.cnt) {
     for (int i = 0; i < init->list.cnt; i++)
       free_initializers(&init->list.data[i]);
@@ -589,9 +602,24 @@ static void prepare_array_init(Initializer *init, Type *ty) {
     init->list.data[i].ty = ty->base;
 }
 
-static void prepare_struct_init(Initializer *init, Type *ty) {
+static Initializer *prepare_struct_init(Initializer *init, Type *ty) {
   if (init->kind == INIT_LIST)
-    return;
+    return init;
+
+  if (init->kind == INIT_OVERLAP)
+    return init->ovl.list;
+
+  if (init->kind == INIT_EXPR) {
+    Initializer expr = *init;
+
+    init->kind = INIT_OVERLAP;
+    init->ovl.expr = calloc(2, sizeof(Initializer));
+    init->ovl.expr[0] = expr;
+
+    init->ovl.list = &init->ovl.expr[1];
+    init->ovl.list->ty = init->ty;
+    init = init->ovl.list;
+  }
 
   int len = 0;
   for (Member *mem = ty->members; mem_iter(&mem); mem = mem->next)
@@ -599,7 +627,7 @@ static void prepare_struct_init(Initializer *init, Type *ty) {
 
   init->kind = INIT_LIST;
   if (!(init->list.cnt = len))
-    return;
+    return init;
   init->list.data = calloc(init->list.cnt, sizeof(Initializer));
 
   for (Member *mem = ty->members; mem_iter(&mem); mem = mem->next) {
@@ -612,6 +640,7 @@ static void prepare_struct_init(Initializer *init, Type *ty) {
     }
     child->ty = mem->ty;
   }
+  return init;
 }
 
 static VarScope *push_var_scope(const char *key, int keylen, Obj *var) {
@@ -2193,7 +2222,7 @@ static void designation(Token **rest, Token *tok, Initializer *init, bool post_b
       error_tok(tok, "field designator not in struct or union initializer");
 
     Member *mem = struct_designator(&tok, tok->next, init->ty);
-    prepare_struct_init(init, init->ty);
+    init = prepare_struct_init(init, init->ty);
 
     if (init->ty->kind == TY_UNION) {
       init->list.union_idx = mem->idx;
@@ -2376,7 +2405,7 @@ static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr
         error_tok(tok, "incompatible types");
       }
     }
-    prepare_struct_init(init, init->ty);
+    init = prepare_struct_init(init, init->ty);
     aggregate_initializer(rest, tok, init, expr, has_brace);
     return;
   }
@@ -2481,6 +2510,11 @@ static void create_lvar_init(Node **cur, Initializer *init, InitDesg *desg, Toke
   case INIT_NONE:
   case INIT_FLEX:
   case INIT_FLEX_NESTED: {
+    return;
+  }
+  case INIT_OVERLAP: {
+    create_lvar_init(cur, init->ovl.expr, desg, tok);
+    create_lvar_init(cur, init->ovl.list, desg, tok);
     return;
   }
   case INIT_TOK:
@@ -2658,6 +2692,15 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
   case INIT_NONE:
   case INIT_FLEX:
   case INIT_FLEX_NESTED: {
+    return;
+  }
+  case INIT_OVERLAP: {
+    Relocation *start = *cur;
+    write_gvar_data(cur, init->ovl.expr, buf, offset);
+    if (start != *cur)
+      error_tok(init->ovl.expr->expr->tok,
+                "overriding expression with relocation unsupported");
+    write_gvar_data(cur, init->ovl.list, buf, offset);
     return;
   }
   case INIT_TOK:
