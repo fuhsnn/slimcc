@@ -201,10 +201,9 @@ static void initializer2(Token **rest, Token *tok, Initializer *init);
 static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr);
 static Node *lvar_initializer(Token **rest, Token *tok, Obj *var, bool try_promote);
 static void gvar_initializer(Token **rest, Token *tok, Obj *var);
-static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset,
-                            EvalKind ev_kind);
+static void gvar_initializer2(Initializer *init, Obj *var);
+static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset);
 static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *var);
-static void constexpr_initializer2(Initializer *init, Obj *init_var, Obj *var);
 static Node *constexpr_lvar_init(Obj *init_var, Obj *var, Token *tok);
 static Node *compound_stmt(Token **rest, Token *tok, NodeKind kind);
 static Node *stmt(Token **rest, Token *tok, Token *label_list);
@@ -2605,7 +2604,8 @@ static Node *lvar_initializer(Token **rest, Token *tok, Obj *var, bool try_promo
   if (try_promote && promote_int_constexpr(&init, var->ty)) {
     Obj *init_var = new_static_lvar(var->ty);
 
-    constexpr_initializer2(&init, init_var, var);
+    gvar_initializer2(&init, init_var);
+    var->constexpr_data = init_var->init_data;
 
     free_initializers(&init);
     return constexpr_lvar_init(init_var, var, tok);
@@ -2650,8 +2650,7 @@ static long_double_t read_double_buf(char *buf, Type *ty) {
   internal_error();
 }
 
-static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset,
-                            EvalKind ev_kind) {
+static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset) {
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
@@ -2701,7 +2700,8 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
     }
 
     if (is_integer(init->ty) || init->ty->kind == TY_PTR || init->ty->kind == TY_NULLPTR) {
-      EvalContext ctx = {.kind = (init->ty->size != ty_nullptr->size) ? EV_CONST : ev_kind};
+      EvalContext ctx = {.kind = (init->ty->size != ty_nullptr->size) ? EV_CONST
+                                                                      : EV_LABEL};
       int64_t val = eval2(node, &ctx);
       if (ctx.label || ctx.var) {
         Relocation *rel = arena_calloc(fnctx ? &ast_arena : &cc1_arena, sizeof(Relocation));
@@ -2746,7 +2746,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
       if (idx >= init->ty->array_len)
         break;
       tmp.tok = t;
-      write_gvar_data(cur, &tmp, buf, offset + sz * idx, ev_kind);
+      write_gvar_data(cur, &tmp, buf, offset + sz * idx);
       idx++;
     }
     return;
@@ -2755,7 +2755,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
     if (init->ty->kind == TY_ARRAY) {
       int sz = init->ty->base->size;
       for (int i = 0; i < init->list.cnt; i++)
-        write_gvar_data(cur, &init->list.data[i], buf, offset + sz * i, ev_kind);
+        write_gvar_data(cur, &init->list.data[i], buf, offset + sz * i);
       return;
     }
 
@@ -2808,12 +2808,22 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
           }
           continue;
         }
-        write_gvar_data(cur, init2, buf, offset + mem->offset, ev_kind);
+        write_gvar_data(cur, init2, buf, offset + mem->offset);
       }
       return;
     }
   }
   internal_error();
+}
+
+static void gvar_initializer2(Initializer *init, Obj *var) {
+  Relocation head = {0};
+  char *buf = calloc(1, var->ty->size);
+
+  write_gvar_data(&(Relocation *){&head}, init, buf, 0);
+
+  var->rel = head.next;
+  var->init_data = buf;
 }
 
 static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
@@ -2823,13 +2833,7 @@ static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
   Initializer init = {0};
   initializer(rest, tok, &init, var);
 
-  Relocation head = {0};
-  char *buf = calloc(1, var->ty->size);
-
-  write_gvar_data(&(Relocation *){&head}, &init, buf, 0, EV_LABEL);
-
-  var->rel = head.next;
-  var->init_data = buf;
+  gvar_initializer2(&init, var);
 
   free_initializers(&init);
 
@@ -2837,27 +2841,9 @@ static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
 }
 
 static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *var) {
-  EvalScope prv = eval_scope;
-  eval_scope = EVCTX_SINIT;
+  gvar_initializer(rest, tok, init_var);
 
-  Initializer init = {0};
-  initializer(rest, tok, &init, init_var);
-
-  constexpr_initializer2(&init, init_var, var);
-
-  free_initializers(&init);
-
-  eval_scope = prv;
-}
-
-static void constexpr_initializer2(Initializer *init, Obj *init_var, Obj *var) {
-  Relocation head = {0};
-  char *buf = calloc(1, init_var->ty->size);
-
-  write_gvar_data(&(Relocation *){&head}, init, buf, 0, EV_CONST);
-
-  init_var->init_data = var->constexpr_data = buf;
-  init_var->rel = head.next;
+  var->constexpr_data = init_var->init_data;
   var->ty = init_var->ty;
 }
 
