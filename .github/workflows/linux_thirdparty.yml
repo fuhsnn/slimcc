@@ -221,6 +221,7 @@ jobs:
           - { vm: main, proj: test_giflib }
           - { vm: main, proj: test_git }
           - { vm: main, proj: test_gmake }
+          - { vm: main, proj: test_gnuless }
     uses: ./.github/workflows/docker_download_run.yml
     with:
       vm: ${{ matrix.vm }}
@@ -232,7 +233,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { vm: main, proj: test_gnuless }
           - { vm: main, proj: test_gnutls }
           - { vm: main, proj: test_go }
           - { vm: main, proj: test_got }
@@ -249,8 +249,8 @@ jobs:
           - { vm: main, proj: test_htscodecs }
           - { vm: main, proj: test_httpparser }
           - { vm: main, proj: test_icon }
-          - { vm: main, proj: test_ijgjpeg }
           - { vm: main, proj: test_incbin }
+          - { vm: main, proj: test_indexc }
           - { vm: main, proj: test_iniparser }
           - { vm: main, proj: test_iperf }
           - { vm: main, proj: test_janet }

@@ -47,6 +47,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  libgmock-dev \
  # libxo
  byacc \
+ # foot
+ libfcft-dev \
  && apt-get clean && rm -rf /var/cache/apt/*
 
 FROM install-deps AS setup-toolchain
