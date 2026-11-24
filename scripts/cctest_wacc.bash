@@ -1,9 +1,6 @@
 set -u
 
 skip_files=(
-# don't matter
-chapter_1/invalid_lex/backslash.c
-
 # c++
 chapter_8/invalid_parse/invalid_for_declaration.c
 
