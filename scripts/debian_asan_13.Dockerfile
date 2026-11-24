@@ -43,7 +43,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  # lwan
  python3-requests libsqlite3-dev libmariadb-dev \
  # rsync
- python3-commonmark \
+ python3-commonmark acl \
  # got
  uuid-dev libbsd-dev libtls-dev \
  # openrc

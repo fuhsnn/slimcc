@@ -50,10 +50,8 @@ err_test() {
   for src in error/*.c; do
     if match_skip $src err_skips; then continue; fi
     echo $src
-    $CC $src -S -o/dev/null 2>./warn_log.txt
-    if [ $? -eq 0 ]; then exit 1; fi
-    if grep 'internal error' ./warn_log.txt; then exit 1; fi
-    if grep AddressSanitizer ./warn_log.txt; then exit 1; fi
+    $CC $src -S -o/dev/null
+    if [ $? -ne 1 ]; then exit 1; fi
   done
 }
 

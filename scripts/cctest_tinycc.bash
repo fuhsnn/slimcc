@@ -19,6 +19,9 @@ skip_files=(
  # tcc specific
  112_backtrace.c
  126_bound_global.c
+ 159_eh_frame_dwarf.c
+ 160_r_eh_frame.c
+ r_eh_frame_2.c
 
  # arch
  138_arm64_encoding.c
@@ -39,6 +42,7 @@ dt_files=(
  96_nodata_wanted.c
  125_atomic_misc.c
  128_run_atexit.c
+ 158_const_member_assignment.c
 )
 
 skip_defs=(
@@ -107,7 +111,8 @@ main_test() {
   for src in `find *.c | sort -n`; do
     if match_skip $src skip_files; then continue; fi
     if match_skip $src dt_files; then continue; fi
-    if [ $src == '148_linker_symbols.c' ]; then continue; fi
+
+    rm -f _tmp.*
 
     echo $src
     FLG="-std=gnu99"
@@ -129,6 +134,15 @@ main_test() {
     if [ $src == '146_tls_extern.c' ]; then
       $CC -E -DDEFS 146_tls_extern.c > _tmp.c
       FLG="-std=gnu99 _tmp.c"
+    fi
+
+    if [ $src == '147_tls_shared.c' ]; then
+      $CC -DDEFS 147_tls_shared.c -fPIC -shared -o _tmp.so
+      FLG="-std=gnu99 -Wl,-rpath=. _tmp.so"
+    fi
+
+    if [ $src == '156_typeof_unqual.c' ]; then
+      FLG="-std=gnu23"
     fi
 
     $CC $src $FLG -lm -o ./_tst.exe 2>/dev/null
@@ -179,6 +193,11 @@ dt_test() {
     $CC $testarg -c -o ./_tst.o 2>/dev/null
     local tst_rtn=$?
 
+    if [ $tst_rtn -ne 0 ] && [ $tst_rtn -ne 1 ]; then
+      echo "test cc aborted"
+      exit 1
+    fi
+
     if [ $((! $gcc_rtn)) -ne $((! $tst_rtn)) ]; then
       echo "compiler exit code differ"
       exit 1
@@ -213,6 +232,8 @@ linker_symbols_test() {
 
   rm -f ./result
   for I in {1..6}; do
+    rm -f _tmp.*
+
     printf '\n--- TEST %d ---\n' $I >> ./result
     "$CC" 148_linker_symbols.c -fcommon -DTEST=$I+100 -c -o _tmp.o
     "$CC" 148_linker_symbols.c -fcommon -DTEST=$I+200 -shared -o _tmp.so -fPIC
