@@ -3625,7 +3625,7 @@ static int64_t eval_cmp(Node *node) {
     BitBuf *lval = eval_bitint(lhs);
     BitBuf *rval = eval_bitint(rhs);
     if (eval_recover && *eval_recover)
-      return free(lval), free(rval), 0;
+      return free(lval), 0;
 
     int res = eval_bitint_cmp(lhs->ty->bit_cnt, lval, rval, lhs->ty->is_unsigned);
     free(lval), free(rval);
@@ -3778,7 +3778,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     if (lhs->ty->kind == TY_BITINT) {
       BitBuf *data = eval_bitint(lhs);
       if (eval_recover && *eval_recover)
-        return free(data), 0;
+        return 0;
 
       if (ty->kind == TY_BOOL) {
         bool res = eval_bitint_to_bool(lhs->ty->bit_cnt, data);
@@ -4244,7 +4244,7 @@ static BitBuf *eval_bitint(Node *node) {
     BitBuf *lval = eval_bitint(lhs);
     BitBuf *rval = eval_bitint(rhs);
     if (eval_recover && *eval_recover)
-      return free(lval), free(rval), NULL;
+      return free(lval), NULL;
 
     switch (node->kind) {
     case ND_BITAND: eval_bitint_bitand(ty->bit_cnt, lval, rval); break;
@@ -4256,8 +4256,10 @@ static BitBuf *eval_bitint(Node *node) {
     case ND_DIV:
     case ND_REM: {
       bool res = eval_bitint_to_bool(ty->bit_cnt, rval);
-      if (!res)
+      if (!res) {
+        free(lval), free(rval);
         return (void *)eval_error2(node, "division by zero during constant evaluation");
+      }
       eval_bitint_div(ty->bit_cnt, lval, rval, ty->is_unsigned, node->kind == ND_DIV);
       break;
     }
@@ -4273,7 +4275,7 @@ static BitBuf *eval_bitint(Node *node) {
       return free(val), NULL;
 
     if (amount >= ty->bit_cnt)
-      return (void *)eval_error2(rhs, "invalid shift amount");
+      return free(val), (void *)eval_error2(rhs, "invalid shift amount");
 
     if (node->kind == ND_SHL)
       eval_bitint_shl(ty->bit_cnt, val, val, amount);
@@ -4286,7 +4288,7 @@ static BitBuf *eval_bitint(Node *node) {
   case ND_NEG: {
     BitBuf *val = eval_bitint(lhs);
     if (eval_recover && *eval_recover)
-      return free(val), NULL;
+      return NULL;
 
     switch (node->kind) {
     case ND_BITNOT: eval_bitint_bitnot(ty->bit_cnt, val); break;
