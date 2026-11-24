@@ -89,6 +89,11 @@ do_test() {
     $CC $testarg -c -o ./_tst.o 2>/dev/null
     local tst_rtn=$?
 
+    if [ $tst_rtn -ne 0 ] && [ $tst_rtn -ne 1 ]; then
+      echo "test cc aborted"
+      exit 1
+    fi
+
     if [ $((! $gcc_rtn)) -ne $((! $tst_rtn)) ]; then
       echo "compiler exit code differ"
       exit 1

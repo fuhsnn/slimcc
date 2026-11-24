@@ -1,9 +1,6 @@
 set -u
 
 skip_files=(
-# don't matter
-chapter_1/invalid_lex/backslash.c
-
 # c++
 chapter_8/invalid_parse/invalid_for_declaration.c
 
@@ -160,18 +157,14 @@ test_invalid() {
       if match_skip $src skip_files; then continue; fi
 
       $CC $src -S -o/dev/null 2>./warn_log.txt
-      if [ $? -eq 0 ]; then
+      local rtn=$?
+
+      if [ $rtn -eq 0 ]; then
         echo "$src didn't fail"
         exit 1
       fi
-      grep 'internal error' ./warn_log.txt
-      if [ $? -eq 0 ]; then
-        echo "$src failed with ICE"
-        exit 1
-      fi
-      grep AddressSanitizer ./warn_log.txt
-      if [ $? -eq 0 ]; then
-        echo "$src failed with ASAN"
+      if [ $rtn -ne 1 ]; then
+        echo "aborted on $src"
         exit 1
       fi
     done

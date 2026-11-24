@@ -36,7 +36,7 @@ compile_test() {
 
     if [ -f "$src.err" ]; then
       $CC $src.c -std=c23 -S -o /dev/null
-      if [ $? -eq 0 ]; then exit 1; fi
+      if [ $? -ne 1 ]; then exit 1; fi
       continue
     fi
 
