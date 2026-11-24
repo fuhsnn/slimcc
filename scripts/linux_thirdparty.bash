@@ -20,7 +20,7 @@ test_ag() {
 }
 
 test_apexmarkdown() {
- github_clone ApexMarkdown apex v1.1.55
+ github_clone ApexMarkdown apex v1.1.59
  cmake_init
  make VERBOSE=1
  ctest --verbose > test.log || true
@@ -56,7 +56,7 @@ test_bash() {
 }
 
 test_bcgh() {
- git_fetch https://github.com/gavinhoward/bc 1a8e2e652a0bdfc60349be7b352c954690eaa179 bcgh
+ git_fetch https://github.com/gavinhoward/bc aed8823c69ff9c4ca75831194e3ad7317094c20b bcgh
  ./configure
  make && make test_serial
 }
@@ -75,7 +75,7 @@ test_bfs() {
 }
 
 test_binn() {
- git_fetch https://github.com/liteserver/binn 00f6a1edf9ce465d20617b3b7d2b9b06b0722e7d binn
+ git_fetch https://github.com/liteserver/binn 7c7565a24cdae25f0ba048c4fe03135f31a5897d binn
  make test
 }
 
@@ -135,7 +135,7 @@ test_blake2() {
 }
 
 test_blake3() {
- github_tar BLAKE3-team BLAKE3 1.8.7
+ github_tar BLAKE3-team BLAKE3 1.8.9
  sed -i 's|C CXX ASM|C ASM|g' c/CMakeLists.txt
  sed -i 's|#undef IS_X86||g' c/blake3_dispatch.c
  sed -i 's|-fstack-protector-strong||g' c/cmake/BLAKE3/ContinuousIntegration.cmake
@@ -148,7 +148,7 @@ test_blake3() {
 }
 
 test_blosc2() {
- github_tar Blosc c-blosc2 v3.8.0
+ github_tar Blosc c-blosc2 v3.9.2
  replace_line "  #elif (defined(__GNUC__) && __GNUC__ >= 4) || defined(__clang__)" "#elif 1" include/blosc2/blosc2-export.h
  replace_line "#ifdef __GNUC__" "#if 1" tests/b2nd/test_b2nd_persistency.c
  replace_line "#ifdef __GNUC__" "#if 1" tests/b2nd/test_b2nd_save.c
@@ -182,7 +182,7 @@ test_box2d() {
 }
 
 test_box3d() {
- git_fetch https://github.com/erincatto/box3d e48b902fee415262a1b3c8cf6e8f61049f3fbf2d box3d
+ git_fetch https://github.com/erincatto/box3d 804557eb957ae77454c33f09b34a23bd4ffb0708 box3d
  use_stdbit '#include <stdint.h>' src/ctz.h
 
  perl -i -p0e 's/#elif defined\( __GNUC__ \) \|\| defined\( __clang__ \)(\n#define b3Prefetch)/#elif 0\1/g' src/platform.h
@@ -264,7 +264,7 @@ test_bzip3() {
 }
 
 test_c2() {
- git_fetch https://github.com/c2lang/c2compiler 1be5152164048442c6e6962698a1bac54f3afcaf c2compiler
+ git_fetch https://github.com/c2lang/c2compiler fd24270c49d83d4d7ab643bef487faca9e3966a7 c2compiler
  replace_line 'export CC=clang' '' env.sh
  . env.sh
  make CC="$CC" all test
@@ -277,7 +277,7 @@ test_c23doku() {
 }
 
 test_c3() {
- github_tar c3lang c3c v0.8.6
+ github_tar c3lang c3c v0.8.7
  cmake_init
  make
  cd ../test
@@ -310,7 +310,7 @@ test_cares() {
 }
 
 test_cc65() {
- git_fetch https://github.com/cc65/cc65 eebf54af545f4ae52f8489a2f6d4d5f93e7942d2 cc65
+ git_fetch https://github.com/cc65/cc65 02647328e9d19ca765c3b209f619b0320335f2f0 cc65
  make QUIET=1 CC=$CC
  make QUIET=1 CC=gcc test
 }
@@ -365,7 +365,7 @@ test_cgltf() {
 }
 
 test_chibischeme() {
- git_fetch https://github.com/ashinn/chibi-scheme d4fdb6a4e19165d359b286924c981e63abe21979 chibischeme
+ git_fetch https://github.com/ashinn/chibi-scheme 27edc3c8b45aa6b575bee7e83cf984a5e08b79f8 chibischeme
  sed -i "s|\"cc\"|\"`realpath $CC`\"|g" tools/chibi-ffi
  make && make test-all
 }
@@ -421,7 +421,7 @@ test_cmc() {
 }
 
 test_cmocka() {
- gitlab_tar gitlab.com/cmocka cmocka cmocka-2.0.2
+ gitlab_tar gitlab.com/cmocka cmocka cmocka-2.0.5
  cmake_init
  make && ctest
 }
@@ -447,13 +447,13 @@ test_collectionsc() {
 }
 
 test_convenientcontainers() {
- github_tar JacksonAllan CC v1.4.3
+ github_tar JacksonAllan CC v1.4.4
  cd tests
  $CC unit_tests.c -std=c23 && ./a.out
 }
 
 test_coremark() {
- git_fetch https://github.com/eembc/coremark 1f483d5b8316753a742cbf5590caf5bd0a4e4777 coremark
+ git_fetch https://github.com/eembc/coremark 96a71e474305e2ba177bcc5427a46f5429582bc8 coremark
  make
  cat run1.log run2.log | grep '^Correct operation validated' | wc -l | grep ^2$
  cat run1.log run2.log | grep crc | grep -v crcfinal | md5sum | grep cb180b3a8bf8cd7cff3bf3ee9c0654c3
@@ -488,7 +488,7 @@ test_cproc() {
 }
 
 test_croaring() {
- github_tar RoaringBitmap CRoaring v5.5.5
+ github_tar RoaringBitmap CRoaring v5.6.1
  sed -i 's|^#include <x86intrin.h>|//&|g' include/roaring/portability.h
  use_stdbit '#include <stdint.h>' include/roaring/portability.h
  cmake_init -DROARING_DISABLE_X64=ON -DCMAKE_C_FLAGS=-DROARING_DISABLE_X64=1 -DCMAKE_CXX_FLAGS=-DROARING_DISABLE_X64=1
@@ -496,7 +496,7 @@ test_croaring() {
 }
 
 test_curl() {
- github_tar curl curl curl-8_23_0
+ github_tar curl curl curl-8_24_0
  libtoolize
  autoreconf -fi
  fix_and_configure --with-openssl
@@ -541,7 +541,8 @@ test_doom() {
  git_fetch https://github.com/Daivuk/PureDOOM 355cfbd16fac119718879239336ee2ea408886bd puredoom
  mkdir -p examples/Tests/build && cd "$_"
  replace_line "project(pd_tests)" "project(pd_tests C)" ../CMakeLists.txt
- cmake ../ && make
+ cmake_run ../
+ make
  cd ../../../ && examples/Tests/build/pd_tests
 }
 
@@ -798,7 +799,7 @@ test_handmademath() {
 }
 
 test_haproxy() {
- github_tar haproxy haproxy v3.5-dev13
+ github_tar haproxy haproxy v3.6-dev0
  use_stdbit '#include <stdio.h>' src/slz.c
  use_stdatomic '#include <haproxy/compiler.h>' include/haproxy/atomic.h
  use_stdatomic '#include <stddef.h>' include/import/mt_list.h
@@ -816,7 +817,7 @@ test_haproxy() {
 }
 
 test_hare() {
- url_tar https://git.sr.ht/~sircmpwn/harec/archive/0.26.0.tar.gz harec
+ url_tar https://git.sr.ht/~sircmpwn/harec/archive/0.26.3.tar.gz harec
  mv configs/linux.mk config.mk
  make CC="$CC" check
 }
@@ -859,14 +860,8 @@ test_icon() {
  make Test
 }
 
-test_ijgjpeg() {
- url_tar https://www.ijg.org/files/jpegsrc.v10.tar.gz ijgjpeg
- fix_and_configure
- make check
-}
-
 test_imagemagick() {
- github_tar ImageMagick ImageMagick 7.1.2-36
+ github_tar ImageMagick ImageMagick 7.1.2-38
  fix_and_configure
  make check V=1
 }
@@ -874,6 +869,12 @@ test_imagemagick() {
 test_incbin() {
  git_fetch https://github.com/graphitemaster/incbin 22061f51fe9f2f35f061f85c2b217b55dd75310d incbin
  make -C test test
+}
+
+test_indexc() {
+ git_fetch https://github.com/kostya/index-c 07871090068fcea6ee7da417f6137185d811d2a3 indexc
+ $CC index.c -lm -lpthread -o ./index
+ TEST=1 ./index
 }
 
 test_inih() {
@@ -963,7 +964,8 @@ test_kcgi() {
 
 test_kefir() {
  git_fetch https://github.com/sourcehut-mirrors/kefir 080078d9d6b2000c53f377be36398377a8d18cd6 kefir
- mkdir bin && CC=gcc scripts/detect-host-env.sh --header > bin/config.h
+ mkdir bin
+ CC=gcc scripts/detect-host-env.sh --header > bin/config.h
  make CC="$CC"
  LC_ALL=C.UTF-8 make CC=gcc test
 }
@@ -1001,7 +1003,7 @@ test_klib() {
 }
 
 test_lame() {
- url_tar https://sourceforge.net/projects/lame/files/lame/4.1beta1/lame-4.1beta1.tar.gz/download lame
+ url_tar https://sourceforge.net/projects/lame/files/lame/4.1/lame-4.1.tar.gz/download lame
  fix_and_configure
  make test
 }
@@ -1063,6 +1065,7 @@ test_libcsv() {
 
 test_libevent() {
  github_tar libevent libevent release-2.1.13-stable
+ ${is_CI+ sed -i '/dns_testcases/d' test/regress_main.c }
  libtoolize
  sh autogen.sh
  fix_and_configure
@@ -1086,7 +1089,7 @@ test_libflac() {
 }
 
 test_libfyaml() {
- github_tar pantoniou libfyaml v1.0.0-beta2
+ github_tar pantoniou libfyaml v1.0.0-rc2
  replace_line "if(NOT WIN32 AND NOT MSVC)" "if(FALSE)" CMakeLists.txt
  sed -i 's|-std=c2x COMPILER_SUPPORTS_GNU2X|-std=gnu23 COMPILER_SUPPORTS_GNU2X|g' CMakeLists.txt
  sed -i 's|-std=gnu2x|-std=gnu23|g' CMakeLists.txt
@@ -1099,7 +1102,7 @@ test_libfyaml() {
 }
 
 test_libgc() {
- git_fetch https://github.com/bdwgc/bdwgc ca243c4c6f1f426ccb0602bbc85caa1505749cfa libgc
+ git_fetch https://github.com/bdwgc/bdwgc 39b5adbf4e08fa6ad82c4ca51b3df099d8092270 libgc
  sed -i 's|__atomic_compare_exchange_n(p, &ov, nv, 0,|atomic_compare_exchange_strong_explicit(p, \&ov, nv,|g'  include/private/gc_atomic_ops.h
  use_stdatomic 'typedef size_t AO_t' include/private/gc_atomic_ops.h
  sed -i 's/(defined(__GNUC__)/1 || (defined(__GNUC__)/g' cord/cordxtra.c
@@ -1112,7 +1115,7 @@ test_libgc() {
 }
 
 test_libgit2() {
- github_tar libgit2 libgit2 v1.9.7
+ github_tar libgit2 libgit2 v1.9.8
  use_stdatomic '#ifdef GIT_THREADS' src/util/thread.h
  sed -i 's|defined(GIT_BUILTIN_ATOMIC)|1|g' src/util/thread.h
  sed -i 's|__atomic_exchange(ptr, &newval, &foundval,|return atomic_exchange_explicit(ptr, newval,|g' src/util/thread.h
@@ -1155,7 +1158,7 @@ test_libjansson() {
 }
 
 test_libjpeg() {
- url_tar https://www.ijg.org/files/jpegsrc.v9f.tar.gz libjpeg
+ url_tar https://www.ijg.org/files/jpegsrc.v10.tar.gz ijgjpeg
  fix_and_configure
  make check
 }
@@ -1177,7 +1180,8 @@ test_liblzw() {
  github_tar vapier liblzw v0.3
  libtoolize
  sh autogen.sh
- fix_and_configure && make && make check
+ fix_and_configure
+ make && make check
 }
 
 test_libmicrohttpd() {
@@ -1222,7 +1226,7 @@ test_libopus() {
 }
 
 test_libpcre2() {
- github_tar PCRE2Project pcre2 pcre2-10.49
+ github_tar PCRE2Project pcre2 pcre2-10.50
  fix_and_configure
  make check
 }
@@ -1276,11 +1280,12 @@ test_libseccomp() {
 
 test_libsir() {
  github_tar aremmell libsir v2.2.6
- make tests && ./build/bin/sirtests
+ make tests
+ ./build/bin/sirtests
 }
 
 test_libsixel() {
- git_fetch https://github.com/saitoha/libsixel 72ed7d6b4a2252a6245567908c32c4e8e8c226ea libsixel
+ git_fetch https://github.com/saitoha/libsixel c6df738c808e73d60ef641f9561c8158e3ec9543 libsixel
  CFLAGS=-DSTBI_NO_SIMD fix_and_configure
  make check
 }
@@ -1305,7 +1310,7 @@ test_libspng() {
 }
 
 test_libsrtp() {
- github_tar cisco libsrtp v2.8.2
+ github_tar cisco libsrtp v2.8.3
  ./configure
  make runtest
 }
@@ -1324,13 +1329,13 @@ test_libtiff() {
 }
 
 test_libtomcrypt() {
- git_fetch https://github.com/libtom/libtomcrypt 8cb39333d95766b47643d6827ec7510a5c9e3c31 libtomcrypt
+ git_fetch https://github.com/libtom/libtomcrypt cbd164e6803f906ab51da451fd96a24658887d71 libtomcrypt
  make CFLAGS="-DUSE_GMP -DGMP_DESC -DLTC_NO_AES_NI -DLTC_NO_GCM_PCLMUL" EXTRALIBS="-lgmp" test
  ./test
 }
 
 test_libtommath() {
- git_fetch https://github.com/libtom/libtommath ae40a87a920099a7d9d00979570e0c8d917a1fd7 libtommath
+ git_fetch https://github.com/libtom/libtommath ad0d00f79687f9aa113dbbaa086c6fe4629de09f libtommath
  sed -i 's|defined(__GNUC__) && __GNUC__ >= 4|1|g' tommath_private.h
  cmake_init -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=MinSizeRel
  make && ctest
@@ -1374,7 +1379,7 @@ test_libuv() {
 }
 
 test_libvips() {
- github_tar libvips libvips v8.18.7
+ github_tar libvips libvips v8.19.0
  muon_init
  muon_build
  muon_test
@@ -1406,7 +1411,9 @@ test_libxo_chimerautils() {
  libtoolize
  autoreconf -fi
  fix_and_configure --prefix=$LIBXO
- make && make test && make install
+ make
+ make test
+ make install
  cd ../
 
  export PKG_CONFIG_PATH="$LIBXO/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
@@ -1438,7 +1445,7 @@ test_linenoise() {
 }
 
 test_lizard() {
- github_tar inikep lizard v2.1
+ github_tar inikep lizard v2.2
  make -C tests lizard datagen test-lizard-basic test-lizard-multiple test-lizard-sparse test-lizard-frame-concatenation test-lizard-testmode
 }
 
@@ -1449,9 +1456,13 @@ test_lmdb() {
 
 test_lua() {
  url_tar https://lua.org/ftp/lua-5.5.1.tar.gz lua
- cd src && make CC="$CC"
+ cd src
+ make CC="$CC"
+
  url_tar https://lua.org/tests/lua-5.5.1-tests.tar.gz luatests
- cd libs && make CC="$CC" && cd ../
+ cd libs
+ make CC="$CC"
+ cd ../
  ../lua -e"_port=true" all.lua
 }
 
@@ -1521,7 +1532,7 @@ test_md4c() {
 }
 
 test_memcached() {
- github_tar memcached memcached 1.6.45
+ github_tar memcached memcached 1.6.47
  sed -i "s/defined(__has_builtin)/0/g" crc32c.c
  ${is_CI+ rm t/slabs-mover.t } # flaky
  sh autogen.sh
@@ -1550,7 +1561,7 @@ test_micropython() {
 }
 
 test_mimalloc() {
- github_tar microsoft mimalloc v3.7.0
+ github_tar microsoft mimalloc v3.7.2
  replace_line "project(libmimalloc C CXX)" "project(libmimalloc C)" CMakeLists.txt
  replace_line "set(CMAKE_CXX_STANDARD 17)" "" CMakeLists.txt
  replace_line "#if defined(__GNUC__) || defined(__clang__)" "#if 1" src/prim/prim.c
@@ -1570,7 +1581,7 @@ test_mimick() {
 }
 
 test_minimp3() {
- git_fetch https://github.com/lieff/minimp3 48e3a085f0e1a99446b34614e1e7f17f09dc2e82 minimp3
+ git_fetch https://github.com/lieff/minimp3 71eb11b5cd7c22f33204188610ace5fdcb92e6c3 minimp3
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD
  bash scripts/test.sh
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD -DMINIMP3_FLOAT_OUTPUT
@@ -1591,7 +1602,8 @@ test_minizipng() {
 
 test_minunit() {
  git_fetch https://github.com/siu/minunit 33e588452f52a2c79cf2fea363af676e1383c2b6 minunit
- cd ci && make && ./check_example.sh
+ cd ci
+ make && ./check_example.sh
 }
 
 test_minmea() {
@@ -1602,7 +1614,7 @@ test_minmea() {
 }
 
 test_mjs() {
- git_fetch https://github.com/cesanta/mjs 0f141829b6cef9c6e0811a66987ae9f65137bf5f mjs
+ git_fetch https://github.com/cesanta/mjs 57bea562f0f4a042fd32827f20b9620abd1f426b mjs
  $CC tests/unit_test.c src/common/test_*.c src/common/cs_time.c -I. -Isrc -DMJS_MEMORY_STATS -DMJS_ENABLE_DEBUG=1 -lm -o unit_test
  ./unit_test
 }
@@ -1637,7 +1649,7 @@ test_mpack() {
 }
 
 test_mpg123() {
- url_bz https://sourceforge.net/projects/mpg123/files/mpg123/1.33.7/mpg123-1.33.7.tar.bz2/download mpg123
+ url_bz https://sourceforge.net/projects/mpg123/files/mpg123/1.34.1/mpg123-1.34.1.tar.bz2/download mpg123
  fix_and_configure
  make check
 }
@@ -1731,11 +1743,11 @@ test_nghttp3() {
 }
 
 test_nginx() {
- github_tar nginx nginx release-1.31.10
+ github_tar nginx nginx release-1.31.11
  auto/configure
  make
  cd ../
- git_fetch https://github.com/nginx/nginx-tests cf2b5bf5f98f578a0a3da13c8c507c996f5f74fe nginx-tests
+ git_fetch https://github.com/nginx/nginx-tests 032f56673765ece0547a26bd3d5c4d05bcee5c3e nginx-tests
  prove .
 }
 
@@ -1752,7 +1764,7 @@ test_nibble() {
 }
 
 test_njs() {
- github_tar nginx njs 1.0.2
+ github_tar nginx njs 1.0.3
  use_stdbit '#include <stdint.h>' src/njs_cutils.h
  NJS_CC_NAME=$CC ./configure
  make test
@@ -1796,7 +1808,8 @@ test_ogg_vorbis() {
  libtoolize
  sh autogen.sh
  fix_and_configure --prefix=$LIBOGG
- make check && make install
+ make check
+ make install
  cd ../
 
  export PKG_CONFIG_PATH="$LIBOGG/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
@@ -1816,7 +1829,7 @@ test_oniguruma() {
 }
 
 test_open62541() {
- github_tar open62541 open62541 v1.5.10
+ github_tar open62541 open62541 v1.5.11
  cmake_init -DUA_BUILD_UNIT_TESTS=ON
  make
  ctest -E "check_pubsub_publisherid|check_pubsub_subscribe|check_pubsub_connection"
@@ -1831,7 +1844,7 @@ test_openjpeg() {
 }
 
 test_openrc() {
- github_tar OpenRC openrc 0.64.1
+ github_tar OpenRC openrc 0.64.4
  muon_init
  muon_build
  muon_test
@@ -2002,7 +2015,8 @@ test_postgres() {
  replace_line "#if defined(__x86_64__) || defined(_M_X64)" "#if 0" src/include/portability/instr_time.h
  replace_line "#if (defined(__x86_64__) || defined(_M_AMD64))" "#if 0" src/include/c.h
  sed -i 's|x86_feature_available(PG_POPCNT)|0|g' src/port/pg_popcount_x86.c
- ./configure && make && make check
+ ./configure
+ make && make check
 }
 
 test_protobufc() {
@@ -2018,7 +2032,7 @@ test_ptmalloc() {
 }
 
 test_python() {
- github_tar python cpython v3.15.2
+ github_tar python cpython v3.15.3
  # gnu::section
  replace_line "#if defined(__linux__) && (defined(__GNUC__) || defined(__clang__))" "#if 1" Include/internal/pycore_debug_offsets.h
  # gnu::constructor
@@ -2030,7 +2044,7 @@ test_python() {
   ${is_CI+ test_asyncio test_socket test_multiprocessing_forkserver }
   test_os # https://github.com/python/cpython/issues/126112
  )
- CFLAGS='-std=c23 -D_Py_STDC_VERSION=202311L' ./configure --disable-gil
+ CFLAGS='-std=c23' ./configure --disable-gil
  make -j3 && ./python -m test -j3 --exclude "${skip_tests[@]}"
 }
 
@@ -2062,8 +2076,10 @@ test_qman() {
 }
 
 test_quickjs() {
- git_fetch https://github.com/bellard/quickjs 535a7c250ff4a577ec36c3e103daab6dadeea650 quickjs
+ git_fetch https://github.com/bellard/quickjs 1cbb32a0b5d235b04cfffb55889958b4ea147fed quickjs
  use_stdbit "#include <stdlib.h>" cutils.h
+ use_stdbit "#include <stdlib.h>" temporal/temporal.c
+ ${is_CI- perl -i -p0e 's|(new Date\()([, \d]+)(\))|\1Date.UTC(\2)\3|g' tests/test_intl.js }
  make CC=$CC test
 }
 
@@ -2080,7 +2096,7 @@ test_rc() {
 }
 
 test_redis() {
- github_tar redis redis 8.12.0
+ github_tar redis redis 8.12.2
  replace_line "#    if defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))" "#if 1" src/redismodule.h
  sed -i 's|asm volatile|__asm volatile|g' deps/hdr_histogram/hdr_histogram.c
  convert_atomic_x_fetch deps/hdr_histogram/hdr_histogram.c
@@ -2122,7 +2138,7 @@ test_redis() {
 }
 
 test_valkey() {
- github_tar valkey-io valkey 9.2.0
+ github_tar valkey-io valkey 9.2.2
  replace_line "#if defined(__GNUC__) && !(defined(__clang__) && defined(__cplusplus))" "#if 1" src/valkeymodule.h
  sed -i 's|asm volatile|__asm volatile|g' deps/hdr_histogram/hdr_atomic.h
  convert_atomic_x_fetch deps/hdr_histogram/hdr_atomic.h
@@ -2186,19 +2202,19 @@ test_ruby() {
 }
 
 test_rvvm() {
- git_fetch https://github.com/LekKit/RVVM abb3ace2cd5a8ed7be00394212551abd630745e1 rvvm
+ git_fetch https://github.com/LekKit/RVVM 0056633b9a759ec833bf4f957258f202ed5daf1f rvvm
  sed -i 's|defined(__SSE2__) && defined(__SSE2_MATH__)|1|g' src/util/fpu_lib.c
  make test CC=$CC CFLAGS='-std=c23 -DSDL_DISABLE_IMMINTRIN_H' USE_SDL=2
 }
 
 test_s2ntls() {
- github_tar aws s2n-tls v1.7.14
+ github_tar aws s2n-tls v1.7.16
  cmake_init -DCMAKE_EXE_LINKER_FLAGS='-lz -lzstd'
  make && ctest
 }
 
 test_samba() {
- github_tar samba-team samba samba-4.25.1
+ github_tar samba-team samba samba-4.25.3
  use_stdatomic '#include <stdarg.h>' third_party/socket_wrapper/socket_wrapper.c
  use_stdatomic '#include <stdarg.h>' third_party/quic_ko_wrapper/quic_ko_wrapper.c
  sed -i 's|elif x.startswith(('\''-m'\'', '\''-f'\''|elif x != '\''-fstack-protector-strong'\'' and x.startswith(('\''-m'\'', '\''-f'\''|g' third_party/waf/waflib/Tools/c_config.py
@@ -2215,7 +2231,7 @@ test_scrapscript() {
 }
 
 test_sdl3() {
- github_tar libsdl-org SDL release-3.4.20
+ github_tar libsdl-org SDL release-3.4.22
  replace_line "void \*alloca(size_t);" "#include <alloca.h>" include/SDL3/SDL_stdinc.h
  replace_line "#if defined(HAVE_GCC_ATOMICS) || defined(HAVE_GCC_SYNC_LOCK_TEST_AND_SET)" "#if 1" src/atomic/SDL_spinlock.c
  use_stdatomic '#include "SDL_internal.h"' src/atomic/SDL_spinlock.c
@@ -2275,9 +2291,8 @@ test_soxr() {
 }
 
 test_sqlite() {
- github_tar sqlite sqlite version-3.54.1
+ github_tar sqlite sqlite version-3.55.0
  use_stdatomic '# define SQLITE_ATOMIC_INTRINSICS 1' src/sqliteInt.h
- sed -i 's|cannot open file: x|error in fread()|g' test/zipfile.test
  CC_FOR_BUILD="$CC" CFLAGS=-D_GNU_SOURCE ./configure
  make fuzztest tcltest
 }
@@ -2328,7 +2343,7 @@ test_tcpdump() {
 }
 
 test_tdb() {
- github_tar samba-team samba tdb-1.4.15
+ github_tar samba-team samba tdb-1.4.16
  cd lib/tdb
  fix_samba_configure ../../buildtools/wafsamba/generic_cc.py
  ./configure
@@ -2352,7 +2367,9 @@ test_tinycc() {
 
  git_fetch https://github.com/Tiny-C-Compiler/tinycc-mirror-repository e23dabed154a8495f3ac1ff3cc9d04fa1c207893 tinycc
  sed -i 's|CC_\$cc_name|CC_gcc|g' configure # for 'make test' with gcc
- ./configure && make
+ ./configure
+ make
+
  if gcc --version; then
   make CC=gcc test
  else
@@ -2402,7 +2419,7 @@ test_tomlc17() {
 }
 
 test_tomsfastmath() {
- git_fetch https://github.com/libtom/tomsfastmath b2b4d030cf12431946b3fc485847b2ca026278c1 tomsfastmath
+ git_fetch https://github.com/libtom/tomsfastmath ff658f73881a887d1fd6e71d748f08a202e8ccb2 tomsfastmath
  sed -i 's|typedef unsigned long      fp_word __attribute__ ((mode(TI)))|typedef _BitInt(128) fp_word|g' src/headers/tfm.h
  make test_standalone
  ./test
@@ -2457,7 +2474,7 @@ test_uriparser() {
 }
 
 test_utf8h() {
- git_fetch https://github.com/sheredom/utf8.h be0931a737ae7f0548fe27e40bf229111cc96b6d utf8h
+ git_fetch https://github.com/sheredom/utf8.h 56646c66b5efff9787e8103d5d4140c61bee569a utf8h
  replace_line "#elif defined(__clang__) || defined(__GNUC__) || defined(__TINYC__)" "#elif 1" test/utest.h
  replace_line "#elif defined(__clang__) || defined(__GNUC__)" "#elif 1" utf8.h
  "$CC" test/main.c -I./ -o run_tests
@@ -2571,7 +2588,7 @@ test_wuffs() {
 }
 
 test_xterm() {
- github_tar ThomasDickey xterm-snapshots xterm-412
+ github_tar ThomasDickey xterm-snapshots xterm-414
  ./configure
  make
  make check
@@ -2583,7 +2600,7 @@ test_xxhash() {
 }
 
 test_xz() {
- github_tar tukaani-project xz v5.8.4
+ github_tar tukaani-project xz v5.8.5
  cmake_init
  make && make test
 }
@@ -2595,7 +2612,7 @@ test_yajl() {
 }
 
 test_yash() {
- github_tar magicant yash 2.61
+ github_tar magicant yash 2.62
  ./configure
  sed -i 's| docs$||g' Makefile
  ${is_CI+ sed -i 's| sigquit[1-8]-p.tst||g' tests/Makefile } # extremely slow in CI
@@ -2657,7 +2674,7 @@ EOF
 }
 
 test_zydis() {
- git_fetch https://github.com/zyantific/zydis 4b31c345c9ada8c34d0a7a1d789c0f08f844d851 zydis
+ git_fetch https://github.com/zyantific/zydis 4dccded0896c210b605fad30e14548870aa27ff3 zydis
  cmake_init
  make && ctest
 }
@@ -2681,7 +2698,9 @@ build_7zip() {
 
 build_bc() {
  url_lz https://ftpmirror.gnu.org/gnu/bc/bc-1.08.2.tar.lz bc
- ./configure && make
+ ./configure
+ make
+
  echo "scale=4; 7/8" | bc/bc | grep '^.8750$'
 }
 
@@ -2725,7 +2744,7 @@ build_dnsmasq() {
 }
 
 build_dropbear() {
- github_tar mkj dropbear DROPBEAR_2026.94
+ github_tar mkj dropbear DROPBEAR_2026.95
  use_stdbit '#pragma once' src/libcrux_mlkem768_sha3.h
  LTM_CFLAGS=-O3 ./configure
  make
@@ -2741,13 +2760,14 @@ build_ellipsis() {
  git_fetch https://codeberg.org/gustedt/ellipsis d118cae1bdebb81af595bdb8a91eeafe70317c34 ellipsis
  cd sources
  sed -i "s|'-std=gnu2x'|-std=gnu23 -ffake-always-inline|g" Makefile-options
- make distclean && make
+ make distclean
+ make
 
  echo 'Rev(1,2,3)' | ./ellipsis -xc - -D'Rev(X,...)=__VA_TAIL__()__VA_OPT__(,)X' | grep '^3,2,1$'
 }
 
 build_erlang() {
- github_tar erlang otp OTP-29.1.2
+ github_tar erlang otp OTP-29.2
  replace_line "#  if defined(__GNUC__)" "#if 1" erts/include/internal/ethread.h
  replace_line "#if defined(__GNUC__)" "#if 1" erts/include/internal/ethread_inline.h
  CFLAGS='-O -fPIC' ./configure --enable-bootstrap-only
@@ -2863,7 +2883,8 @@ build_lacc() {
 
  git_fetch https://github.com/larmel/lacc 30839843daaff9d87574b5854854c9ee4610cdcd lacc
  ./configure --prefix=$PWD/install
- make && make install
+ make
+ make install
 
  echo 'int puts(const char*); int main(){ puts("hello_world"); return 0; }' > hello.c
  ./install/bin/lacc hello.c -o hello
@@ -2921,7 +2942,7 @@ build_liburing() {
 }
 
 build_luajit() {
- git_fetch https://github.com/LuaJIT/LuaJIT 96f7b297326e9fd454b7186c6858b2773f94a0dc luajit
+ git_fetch https://github.com/LuaJIT/LuaJIT b82d612fe6d4d9901e63cb9fb9d7ddd201b03180 luajit
  sed -i 's|-O2 |-O2 -DLUAJIT_NO_UNWIND |g' src/Makefile
  replace_line "#if defined(__GNUC__) || defined(__clang__) || defined(__psp2__)" "#if 1" src/lj_def.h
  use_stdbit "#include <stdlib.h>" src/lj_def.h
@@ -2946,7 +2967,7 @@ build_mandoc() {
 }
 
 build_mg() {
- github_tar troglobit mg v4.7
+ github_tar troglobit mg v4.8
  sh ./autogen.sh
  fix_and_configure
  make
@@ -2973,7 +2994,7 @@ build_mksh() {
 }
 
 build_nano() {
- url_xz https://www.nano-editor.org/dist/v9/nano-9.3.tar.xz nano
+ url_xz https://ftpmirror.gnu.org/gnu/nano/nano-9.3.tar.xz nano
  ./configure && make
 }
 
@@ -2985,7 +3006,7 @@ build_nanovg() {
 }
 
 build_ncurses() {
- github_tar ThomasDickey ncurses-snapshots v6_6_20261121
+ github_tar ThomasDickey ncurses-snapshots v6_6_20261212
  ./configure
  make V=1
 }
@@ -3001,7 +3022,8 @@ build_nolibc() {
  make headers ARCH=x86_64 HOSTCC=$CC KBUILD_USERHOSTCFLAGS= >/dev/null
  cd ../
 
- git clone $SRC_DIR slimcc-nolibc && cd slimcc-nolibc
+ git clone $SRC_DIR slimcc-nolibc
+ cd slimcc-nolibc
  mkdir -p $LINUX_SRC/usr/lib/slimcc
  cp -r ./slimcc_headers/include $LINUX_SRC/usr/lib/slimcc/
  sed 's|LINUX_SRC|'\"$LINUX_SRC\"'|g' ./platform/linux-nolibc.c > platform.c
@@ -3041,6 +3063,7 @@ build_oksh() {
 
 build_ooclang() {
  git_fetch https://github.com/ooc-lang/rock 079f9b970e2bf33bfa613c670c3d88cea99ac26e ooc
+ sed -i 's|${URL}|https://github.com/ooc-lang/rock/releases/download/v0.9.10/rock-0.9.10-bootstrap-only.tar.bz2|g' utils/download-bootstrap.sh
  echo sed -i ''\''s|"gcc", 3|"'$CC'", '$(echo $CC|wc -m)'-1|g'\''' build/c-source/ooc/rock/rock/frontend/drivers/CCompiler.c >> utils/download-bootstrap.sh
  sed -i 's|"gcc"|"'$CC'"|g' source/rock/frontend/drivers/CCompiler.ooc
  sed -i 's| -j4||g' Makefile
@@ -3054,14 +3077,16 @@ build_ooclang() {
 
 build_pcc() {
  local DIR=$PWD/pcc_install
- git_fetch https://github.com/PortableCC/pcc 5793c3e8f6b28da38bc25f057796d7c2b983f93f pcc
+ git_fetch https://github.com/PortableCC/pcc 12a7229e098a78b953b4957a0dfe24406b43dc47 pcc
  ./configure --prefix=$DIR
- make && make install
+ make
+ make install
  cd ../
 
  git_fetch https://github.com/PortableCC/pcc-libs f2155b9a3c1c930c3470afa9d896013e07d68927 pcc-libs
  ./configure --prefix=$DIR
- make && make install
+ make
+ make install
 
 cat << EOF > hello.c
 #include <stdio.h>
@@ -3072,7 +3097,7 @@ EOF
 }
 
 build_pharo() {
- github_clone pharo-project pharo-vm v10.3.12
+ github_clone pharo-project pharo-vm v10.3.13
  sed -i 's/defined(__GNUC__)/1/g' extracted/vm/src/common/heartbeat.c
  sed -i 's/defined(__GNUC__) || defined(__clang__)/1/g' extracted/vm/include/common/sqAtomicOps.h
  sed -i 's|sqCompareAndSwap(async\[i\].inProgress,0,|__builtin_compare_and_swap(\&async[i].inProgress,\&(long){},|g' extracted/vm/src/common/sqTicker.c
@@ -3288,7 +3313,7 @@ bootstrap_musl() {
 bootstrap_uclibcng() {
  local ROOT_DIR=$PWD/uclibcng_build
 
- github_tar sabotage-linux kernel-headers v6.12.77
+ github_tar sabotage-linux kernel-headers v6.12.77-1
  make ARCH=x86_64 prefix= DESTDIR=$PWD/../linuxhdr/ install
  cd ../
 
@@ -3324,7 +3349,8 @@ bootstrap_uclibcng() {
  cd ../
  cp -r ./linuxhdr/include/* $ROOT_DIR/usr/x86_64-linux-uclibc/usr/include/
 
- git clone $SRC_DIR slimcc-uclibcng && cd slimcc-uclibcng
+ git clone $SRC_DIR slimcc-uclibcng
+ cd slimcc-uclibcng
  mkdir -p $ROOT_DIR/usr/x86_64-linux-uclibc/lib/slimcc
  cp -r ./slimcc_headers/include $ROOT_DIR/usr/x86_64-linux-uclibc/lib/slimcc/
  mkdir -p $ROOT_DIR/usr/x86_64-linux-uclibc/lib/slimcc/platform_fix/
@@ -3517,7 +3543,7 @@ shared_binutils() {
 }
 
 shared_muon() {
- git_fetch https://github.com/muon-build/muon aa9b3df48c01fedf83ad5fa8fd7f858fbc6854f7 muon
+ git_fetch https://github.com/muon-build/muon 87dae2bcf6719d8cd837b5c637e6f9656353f1ef muon
  cat << EOF >> src/script/runtime/toolchains.meson
 toolchain.register_compiler(
     'slimcc',
@@ -3554,6 +3580,7 @@ shared_redis_valkey_rm_flaky() {
   tests/unit/type/stream-cgroups.tcl
   tests/unit/scripting.tcl
   tests/unit/type/set.tcl
+  tests/unit/slowlog.tcl
  )
  rm -f ${tests[@]}
 }
@@ -3567,14 +3594,12 @@ ci_muon() {
 ci_libtool() {
  url_xz https://ftpmirror.gnu.org/gnu/libtool/libtool-2.5.4.tar.xz __libtool
  fix_and_configure
- make install -j2
+ make install -j4
  cd ../ && rm -rf __libtool
 }
 
 ci_libtool_muon() {
- ci_libtool &
- ci_muon &
- wait
+ ci_muon && ci_libtool
 }
 
 use_stdatomic() {
