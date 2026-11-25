@@ -1,17 +1,31 @@
 #include "slimcc.h"
 
-int32_t eval_bitint_first_set(int32_t bits, BitBuf *op) {
+static int32_t eval_bitint_digit_cnt(int32_t bits, BitBuf *op) {
   int32_t idx = (bits - 1) / 64;
 
   int clr_shft = 63 - (bits - 1) % 64;
   (&op->as64)[idx] = ((&op->as64)[idx] << clr_shft) >> clr_shft;
 
-  for (; idx >= 0; idx--)
-    if ((&op->as64)[idx])
-      for (int shft = 0; shft < 64; shft++)
-        if (0 > (int64_t)((&op->as64)[idx] << shft))
-          return (64 - shft) + idx * 64;
+  for (; idx >= 0; idx--) {
+    uint64_t limb = (&op->as64)[idx];
+    if (limb)
+      return idx * 64 + (64 - Clz64(limb));
+  }
   return 0;
+}
+
+static int32_t eval_bitint_ctz(int32_t bits, BitBuf *op) {
+  int32_t top = (bits - 1) / 64;
+
+  int clr_shft = 63 - (bits - 1) % 64;
+  (&op->as64)[top] = ((&op->as64)[top] << clr_shft) >> clr_shft;
+
+  for (int32_t idx = 0; idx <= top; idx++) {
+    uint64_t limb = (&op->as64)[idx];
+    if (limb)
+      return idx * 64 + Ctz64(limb);
+  }
+  return bits;
 }
 
 bool eval_bitint_overflow(int32_t bits, BitBuf *src, int32_t chk_bits, bool is_unsigned) {
@@ -238,6 +252,17 @@ void eval_bitint_mul(int32_t bits, BitBuf *lh, BitBuf *rh) {
 #endif
 }
 
+static bool eval_bitint_neg2pos(int32_t bits, BitBuf *op) {
+  int32_t idx = (bits - 1) / 64;
+  int32_t shft = 64 - (bits - idx * 64);
+
+  if ((int64_t)((&op->as64)[idx] << shft) < 0) {
+    eval_bitint_neg(bits, op);
+    return true;
+  }
+  return false;
+}
+
 void eval_bitint_div(int32_t bits, BitBuf *lh, BitBuf *rh, bool is_unsigned, bool is_div) {
 #ifndef BOOTSTRAP_NO_VLA
   int32_t cnt64 = (bits + 63) / 64;
@@ -250,19 +275,11 @@ void eval_bitint_div(int32_t bits, BitBuf *lh, BitBuf *rh, bool is_unsigned, boo
   }
   (&lb->as64)[cnt64] = 0;
 
-  int32_t msl = (bits - 1) / 32;
-  int32_t sign_shft = (bits - 1) % 32;
+  bool l_neg = is_unsigned ? false : eval_bitint_neg2pos(bits, lb);
+  bool r_neg = is_unsigned ? false : eval_bitint_neg2pos(bits, rh);
 
-  bool l_neg = is_unsigned ? 0 : ((&lb->as32)[msl] >> sign_shft) & 1;
-  bool r_neg = is_unsigned ? 0 : ((&rh->as32)[msl] >> sign_shft) & 1;
-
-  if (l_neg)
-    eval_bitint_neg(bits, lb);
-  if (r_neg)
-    eval_bitint_neg(bits, rh);
-
-  int32_t l_fsb = eval_bitint_first_set(bits, lb);
-  int32_t r_fsb = eval_bitint_first_set(bits, rh);
+  int32_t l_fsb = eval_bitint_digit_cnt(bits, lb);
+  int32_t r_fsb = eval_bitint_digit_cnt(bits, rh);
 
   int32_t r_ofs = r_fsb % 32;
   int32_t r_shft = r_ofs ? 32 - r_ofs : 0;
@@ -334,4 +351,242 @@ void eval_bitint_div(int32_t bits, BitBuf *lh, BitBuf *rh, bool is_unsigned, boo
   for (int32_t j = 0; j < cnt64; j++)
     (&rh->as64)[j] = (&res->as64)[j];
 #endif
+}
+
+static int eval_bitint_tof_shared(int32_t bits, BitBuf *op, int32_t scale, int32_t mantb,
+                                  int32_t *d, int32_t *s, uint64_t *v, bool is_neg) {
+#ifndef BOOTSTRAP_NO_FENV
+  int32_t dig = *d;
+  if (dig > scale) {
+    feraiseexcept(FE_INEXACT | FE_OVERFLOW);
+
+    int mode = fegetround();
+    return 1 + (mode == FE_TONEAREST || mode == (is_neg ? FE_DOWNWARD : FE_UPWARD));
+  }
+
+  bool inc = false;
+  int32_t span = dig - eval_bitint_ctz(bits, op);
+  if (span > mantb + 1) {
+    feraiseexcept(FE_INEXACT);
+
+    int mode = fegetround();
+    if (mode == FE_TONEAREST) {
+      int32_t pos = dig - mantb - 2 + (span == mantb + 2);
+      inc = (&op->as64)[pos / 64] & (1ULL << pos % 64);
+    } else if (mode == (is_neg ? FE_DOWNWARD : FE_UPWARD)) {
+      inc = true;
+    }
+    span = mantb + 1;
+  }
+
+  int32_t idx = (dig - 1) / 64;
+  int32_t ofs = span - ((dig - 1) % 64 + 1);
+
+  uint64_t mant = (&op->as64)[idx];
+  if (ofs > 0)
+    mant = (mant << ofs) | ((&op->as64)[idx - 1] >> (64 - ofs));
+  else if (ofs < 0)
+    mant = mant >> -ofs;
+
+  if (inc) {
+    if (!(++mant << (64 - mantb))) {
+      span = 1;
+      if (++dig > scale) {
+        feraiseexcept(FE_OVERFLOW);
+        *d = dig;
+      }
+    }
+  }
+
+  *v = mant;
+  *s = span;
+#endif
+  return 0;
+}
+
+float eval_bitint_tof32(int32_t bits, BitBuf *op, bool is_unsigned) {
+  bool is_neg = is_unsigned ? false : eval_bitint_neg2pos(bits, op);
+
+  int32_t dig = eval_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(int64_t)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    float f;
+    int32_t i;
+  } u = {.i = (int32_t)is_neg << 31};
+
+  uint64_t mant;
+  int32_t span;
+  int res = eval_bitint_tof_shared(bits, op, 128, 23, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i |= 0x7F800000 - (res == 1);
+    return u.f;
+  }
+
+  u.i |= ((dig + 126) << 23) | ((mant << (24 - span)) & ((1ULL << 23) - 1));
+  return u.f;
+}
+
+double eval_bitint_tof64(int32_t bits, BitBuf *op, bool is_unsigned) {
+  bool is_neg = is_unsigned ? false : eval_bitint_neg2pos(bits, op);
+
+  int32_t dig = eval_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(int64_t)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    double f;
+    int64_t i;
+  } u = {.i = (int64_t)is_neg << 63};
+
+  uint64_t mant;
+  int32_t span;
+  int res = eval_bitint_tof_shared(bits, op, 1024, 52, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i |= 0x7FF0000000000000 - (res == 1);
+    return u.f;
+  }
+
+  u.i |= (((int64_t)dig + 1022) << 52) | (((mant << (53 - span)) & ((1ULL << 52) - 1)));
+  return u.f;
+}
+
+long_double_t eval_bitint_tof80(int32_t bits, BitBuf *op, bool is_unsigned) {
+  bool is_neg = is_unsigned ? false : eval_bitint_neg2pos(bits, op);
+
+  int32_t dig = eval_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(int64_t)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    struct {
+      uint64_t lo;
+      uint64_t hi;
+    } i;
+    long_double_t f;
+  } u = {.i = {.lo = 0x8000000000000000, .hi = is_neg << 15}};
+
+  uint64_t mant;
+  int32_t span;
+  int res = eval_bitint_tof_shared(bits, op, 16384, 63, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i.lo |= 0ULL - (res == 1);
+    u.i.hi |= 0x7FFF - (res == 1);
+    return u.f;
+  }
+
+  u.i.lo |= mant << (64 - span);
+  u.i.hi |= dig + 16382;
+  return u.f;
+}
+
+static void eval_bitint_fromf_shared(int32_t bits, BitBuf *dst, uint64_t mant,
+                                     int32_t mantb, int32_t expo, int32_t scale,
+                                     bool is_neg, bool is_unsigned) {
+#ifndef BOOTSTRAP_NO_FENV
+  int32_t dig = expo - scale + 2;
+  if (dig < 1) {
+    feraiseexcept(FE_INEXACT);
+    return;
+  }
+  if (dig > scale || (is_unsigned ? (is_neg || dig > bits) : (dig > bits - 1))) {
+    feraiseexcept(FE_INVALID);
+    return;
+  }
+
+  uint64_t fill = mant | (1ULL << mantb);
+
+  int32_t trunc = mantb + 1 - dig;
+  if (trunc > 0)
+    if (fill << (64 - trunc))
+      feraiseexcept(FE_INEXACT);
+
+  int32_t idx = (dig - 1) / 64;
+  int32_t ofs = (dig - 1) % 64 - mantb;
+  (&dst->as64)[idx] = ofs > 0 ? fill << ofs : fill >> -ofs;
+  if (ofs < 0 && idx > 0)
+    (&dst->as64)[idx - 1] = fill << (64 + ofs);
+
+  if (is_neg)
+    eval_bitint_neg(bits, dst);
+#endif
+}
+
+void eval_bitint_fromf32(int32_t bits, BitBuf *dst, bool is_unsigned, float val) {
+  int32_t cnt = (bits + 63) / 64;
+
+  for (int32_t i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    uint32_t i;
+    float f;
+  } u = {.f = val};
+
+  eval_bitint_fromf_shared(bits, dst, u.i & ((1ULL << 23) - 1), 23, u.i >> 23 & 255, 128,
+                           u.i >> 31, is_unsigned);
+}
+
+void eval_bitint_fromf64(int32_t bits, BitBuf *dst, bool is_unsigned, double val) {
+  int32_t cnt = (bits + 63) / 64;
+
+  for (int32_t i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    uint64_t i;
+    double f;
+  } u = {.f = val};
+
+  eval_bitint_fromf_shared(bits, dst, u.i & ((1ULL << 52) - 1), 52, u.i >> 52 & 2047,
+                           1024, u.i >> 63, is_unsigned);
+}
+
+void eval_bitint_fromf80(int32_t bits, BitBuf *dst, bool is_unsigned, long_double_t val) {
+  int32_t cnt = (bits + 63) / 64;
+
+  for (int32_t i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    long_double_t f;
+    struct {
+      uint64_t lo;
+      uint64_t hi;
+    } i;
+  } u = {.f = val};
+
+  eval_bitint_fromf_shared(bits, dst, u.i.lo & ((1ULL << 63) - 1), 63, u.i.hi & 32767,
+                           16384, u.i.hi >> 15 & 1, is_unsigned);
 }
