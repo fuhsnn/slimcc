@@ -1393,6 +1393,14 @@ static void gen_cast_to_f80(int from_ty) {
   Printftn("fstpt %s", buf);
 }
 
+static void gen_cast_tobitint(Type *to_ty, Type *from_ty, int32_t from_bits) {
+  Printftn("lea %s(%s), %s", tmpbuf(to_ty->size), lvar_ptr, argreg64[1]);
+  Printftn("movl $%" PRIi32 ", %s", from_bits, argreg32[0]);
+  Printftn("movl $%" PRIi32 ", %s", (int32_t)to_ty->bit_cnt, argreg32[2]);
+  load_val2(ty_int, from_ty->is_unsigned, argreg32[3], NULL);
+  gen_bitint_builtin_call2("__slimcc_bitint_sign_ext");
+}
+
 static void gen_cast(Node *node) {
   if (node->ty->kind == TY_BOOL) {
     gen_cmp_zero(node->m.lhs, ND_NE);
@@ -1407,40 +1415,67 @@ static void gen_cast(Node *node) {
     return;
 
   if (to_ty->kind == TY_BITINT) {
-    int64_t from_sz;
-    if (from_ty->kind == TY_BITINT) {
-      if (from_ty->bit_cnt >= to_ty->bit_cnt)
-        return;
-      from_sz = from_ty->bit_cnt;
-    } else if (is_gp_ty(from_ty)) {
+    if (is_gp_ty(from_ty)) {
       Printftn("mov %%rax, %s(%s)", tmpbuf(to_ty->size), lvar_ptr);
       if (from_ty->size * 8 >= to_ty->bit_cnt)
         return;
-      from_sz = from_ty->size * 8;
-    } else {
-      error_tok(node->tok, "Unimplemented cast to _BitInt");
+      gen_cast_tobitint(to_ty, from_ty, from_ty->size * 8);
+      return;
     }
-    Printftn("lea %s(%s), %s", tmpbuf(to_ty->size), lvar_ptr, argreg64[1]);
-    Printftn("movl $%" PRIi32 ", %s", (int32_t)from_sz, argreg32[0]);
-    Printftn("movl $%" PRIi32 ", %s", (int32_t)to_ty->bit_cnt, argreg32[2]);
-    load_val2(ty_int, from_ty->is_unsigned, argreg32[3], NULL);
-    gen_bitint_builtin_call2("__slimcc_bitint_sign_ext");
-    return;
+    if (from_ty->kind == TY_BITINT) {
+      if (from_ty->bit_cnt >= to_ty->bit_cnt)
+        return;
+      gen_cast_tobitint(to_ty, from_ty, from_ty->bit_cnt);
+      return;
+    }
+    if (is_flonum(from_ty)) {
+      Printftn("movl $%" PRIi32 ", %s", (int32_t)to_ty->bit_cnt, argreg32[0]);
+      Printftn("lea %s(%s), %s", tmpbuf(to_ty->size), lvar_ptr, argreg64[1]);
+      load_val2(ty_int, to_ty->is_unsigned, argreg32[2], NULL);
+
+      switch (from_ty->kind) {
+      case TY_FLOAT:  gen_bitint_builtin_call2("__slimcc_bitint_fromf32"); return;
+      case TY_DOUBLE: gen_bitint_builtin_call2("__slimcc_bitint_fromf64"); return;
+      case TY_LDOUBLE:
+        Printstn("sub $16, %%rsp");
+        Printftn("fldt (%s)", argreg64[1]);
+        Printstn("fstpt (%%rsp)");
+        gen_bitint_builtin_call2("__slimcc_bitint_fromf80");
+        Printstn("add $16, %%rsp");
+      }
+      return;
+    }
+    internal_error();
   }
 
   if (from_ty->kind == TY_BITINT) {
-    if (!is_gp_ty(to_ty))
-      error_tok(node->tok, "Unimplemented cast from _BitInt");
-    Printftn("mov %s(%s), %%rax", tmpbuf(to_ty->size), lvar_ptr);
-    int64_t shft = 64 - from_ty->bit_cnt;
-    if (shft > 0) {
-      Printftn("shl $%d, %%rax", (int)shft);
-      if (from_ty->is_unsigned)
-        Printftn("shr $%d, %%rax", (int)shft);
-      else
-        Printftn("sar $%d, %%rax", (int)shft);
+    if (is_gp_ty(to_ty)) {
+      Printftn("mov %s(%s), %%rax", tmpbuf(to_ty->size), lvar_ptr);
+      int64_t shft = 64 - from_ty->bit_cnt;
+      if (shft > 0) {
+        Printftn("shl $%d, %%rax", (int)shft);
+        if (from_ty->is_unsigned)
+          Printftn("shr $%d, %%rax", (int)shft);
+        else
+          Printftn("sar $%d, %%rax", (int)shft);
+      }
+      return;
     }
-    return;
+    if (is_flonum(to_ty)) {
+      Printftn("movl $%" PRIi32 ", %s", (int32_t)from_ty->bit_cnt, argreg32[0]);
+      Printftn("lea %s(%s), %s", tmpbuf(from_ty->size), lvar_ptr, argreg64[1]);
+      load_val2(ty_int, from_ty->is_unsigned, argreg32[2], NULL);
+
+      switch (to_ty->kind) {
+      case TY_FLOAT:  gen_bitint_builtin_call2("__slimcc_bitint_tof32"); return;
+      case TY_DOUBLE: gen_bitint_builtin_call2("__slimcc_bitint_tof64"); return;
+      case TY_LDOUBLE:
+        gen_bitint_builtin_call2("__slimcc_bitint_tof80");
+        Printftn("fstpt %s(%s)", tmpbuf(10), lvar_ptr);
+      }
+      return;
+    }
+    internal_error();
   }
 
   int t1 = getTypeId(from_ty);
