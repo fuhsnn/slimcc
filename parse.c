@@ -217,6 +217,7 @@ static Obj *eval_var(Node *node, int *ofs, bool let_volatile);
 static bool is_static_const_var(Obj *var);
 static Node *assign(Token **rest, Token *tok);
 static int64_t eval_fp_int_cast(Node *node);
+static BitBuf *eval_fp_bitint_cast(Node *node);
 static long_double_t eval_double(Node *node);
 static long_double_t eval_double2(Node *node);
 static BitBuf *eval_bitint(Node *node);
@@ -4156,6 +4157,37 @@ static int64_t eval_fp_int_cast(Node *node) {
   return val;
 }
 
+static BitBuf *eval_fp_bitint_cast(Node *node) {
+#ifndef BOOTSTRAP_NO_FENV
+  fenv_t prv;
+  if (eval_scope != EVCTX_SINIT)
+    feholdexcept(&prv);
+#endif
+
+  long_double_t fval = eval_double2(node->m.lhs);
+
+  BitBuf *val = malloc(bitint_buffer_size(node->ty));
+  switch (node->m.lhs->ty->kind) {
+  case TY_FLOAT:
+    eval_bitint_fromf32(node->ty->bit_cnt, val, node->ty->is_unsigned, fval);
+    break;
+  case TY_DOUBLE:
+    eval_bitint_fromf64(node->ty->bit_cnt, val, node->ty->is_unsigned, fval);
+    break;
+  case TY_LDOUBLE:
+    eval_bitint_fromf80(node->ty->bit_cnt, val, node->ty->is_unsigned, fval);
+    break;
+  default: internal_error();
+  }
+
+#ifndef BOOTSTRAP_NO_FENV
+  if (eval_scope != EVCTX_SINIT)
+    if (eval_restore_fenv(&prv))
+      return free(val), (void *)eval_error(node);
+#endif
+  return val;
+}
+
 static long_double_t eval_double(Node *node) {
 #ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
@@ -4208,7 +4240,29 @@ static long_double_t eval_double2(Node *node) {
       return eval_fp_cast(val, ty);
     }
 
-    error_tok(node->tok, "unimplemented cast");
+    if (lhs->ty->kind == TY_BITINT) {
+      BitBuf *val = eval_bitint(lhs);
+      if (eval_recover && *eval_recover)
+        return 0;
+
+      long_double_t fval;
+      switch (ty->kind) {
+      case TY_FLOAT:
+        fval = eval_bitint_tof32(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        break;
+      case TY_DOUBLE:
+        fval = eval_bitint_tof64(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        break;
+      case TY_LDOUBLE:
+        fval = eval_bitint_tof80(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        break;
+      default: internal_error();
+      }
+      free(val);
+      return fval;
+    }
+
+    internal_error();
   case ND_NUM:
     if (node->num.constant) {
       FPVal fval = {0};
@@ -4323,6 +4377,7 @@ static BitBuf *eval_bitint(Node *node) {
         eval_bitint_sign_ext(lhs->ty->bit_cnt, val, ty->bit_cnt, lhs->ty->is_unsigned);
       return val;
     }
+
     if (is_integer(lhs->ty)) {
       BitBuf *val = malloc(bitint_buffer_size(ty));
       val->as64 = eval(lhs);
@@ -4331,7 +4386,11 @@ static BitBuf *eval_bitint(Node *node) {
         eval_bitint_sign_ext(lhs->ty->size * 8, val, ty->bit_cnt, lhs->ty->is_unsigned);
       return val;
     }
-    error_tok(node->tok, "unimplemented cast");
+
+    if (is_flonum(lhs->ty))
+      return eval_fp_bitint_cast(node);
+
+    internal_error();
   case ND_NUM: {
     BitBuf *val = malloc(bitint_buffer_size(ty));
     memcpy(val, node->num.bitint_data, ty->size);

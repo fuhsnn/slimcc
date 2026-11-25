@@ -4,18 +4,32 @@ typedef union {
   unsigned char as8;
 } __slimcc_bitbuf;
 
-static int __slimcc_bitint_first_set(int bits, __slimcc_bitbuf *op) {
+static int __slimcc_bitint_digit_cnt(int bits, __slimcc_bitbuf *op) {
   int idx = (bits - 1) / 64;
 
   int clr_shft = 63 - (bits - 1) % 64;
   (&op->as64)[idx] = ((&op->as64)[idx] << clr_shft) >> clr_shft;
 
-  for (; idx >= 0; idx--)
-    if ((&op->as64)[idx])
-      for (int shft = 0; shft < 64; shft++)
-        if (0 > (long long)((&op->as64)[idx] << shft))
-          return (64 - shft) + idx * 64;
+  for (; idx >= 0; idx--) {
+    unsigned long long limb = (&op->as64)[idx];
+    if (limb)
+      return idx * 64 + ({__asm("bsr %0,%0;inc %0":"+r"(limb));limb;});
+  }
   return 0;
+}
+
+static int __slimcc_bitint_ctz(int bits, __slimcc_bitbuf *op) {
+  int top = (bits - 1) / 64;
+
+  int clr_shft = 63 - (bits - 1) % 64;
+  (&op->as64)[top] = ((&op->as64)[top] << clr_shft) >> clr_shft;
+
+  for (int idx = 0; idx <= top; idx++) {
+    unsigned long long limb = (&op->as64)[idx];
+    if (limb)
+      return idx * 64 + ({__asm("bsf %0,%0":"+r"(limb));limb;});
+  }
+  return bits;
 }
 
 static _Bool __slimcc_bitint_overflow(int bits, __slimcc_bitbuf *src, int chk_bits, _Bool is_unsigned) {
@@ -238,6 +252,17 @@ static void __slimcc_bitint_mul(int bits, __slimcc_bitbuf *lh, __slimcc_bitbuf *
     (&rh->as32)[j] = buf[j];
 }
 
+static _Bool __slimcc_bitint_neg2pos(int bits, __slimcc_bitbuf *op) {
+  int idx = (bits - 1) / 64;
+  int shft = 64 - (bits - idx * 64);
+
+  if ((long long)((&op->as64)[idx] << shft) < 0) {
+    __slimcc_bitint_neg(bits, op);
+    return 1;
+  }
+  return 0;
+}
+
 static void __slimcc_bitint_div(int bits, __slimcc_bitbuf *lh, __slimcc_bitbuf *rh, _Bool is_unsigned, _Bool is_div) {
   int cnt64 = (bits + 63) / 64;
 
@@ -249,19 +274,11 @@ static void __slimcc_bitint_div(int bits, __slimcc_bitbuf *lh, __slimcc_bitbuf *
   }
   (&lb->as64)[cnt64] = 0;
 
-  int msl = (bits - 1) / 32;
-  int sign_shft = (bits - 1) % 32;
+  _Bool l_neg = is_unsigned ? 0 : __slimcc_bitint_neg2pos(bits, lb);
+  _Bool r_neg = is_unsigned ? 0 : __slimcc_bitint_neg2pos(bits, rh);
 
-  _Bool l_neg = is_unsigned ? 0 : ((&lb->as32)[msl] >> sign_shft) & 1;
-  _Bool r_neg = is_unsigned ? 0 : ((&rh->as32)[msl] >> sign_shft) & 1;
-
-  if (l_neg)
-    __slimcc_bitint_neg(bits, lb);
-  if (r_neg)
-    __slimcc_bitint_neg(bits, rh);
-
-  int l_fsb = __slimcc_bitint_first_set(bits, lb);
-  int r_fsb = __slimcc_bitint_first_set(bits, rh);
+  int l_fsb = __slimcc_bitint_digit_cnt(bits, lb);
+  int r_fsb = __slimcc_bitint_digit_cnt(bits, rh);
 
   int r_ofs = r_fsb % 32;
   int r_shft = r_ofs ? 32 - r_ofs : 0;
@@ -332,4 +349,237 @@ static void __slimcc_bitint_div(int bits, __slimcc_bitbuf *lh, __slimcc_bitbuf *
   }
   for (int j = 0; j < cnt64; j++)
     (&rh->as64)[j] = (&res->as64)[j];
+}
+
+static int __slimcc_bitint_tof_shared(int bits, __slimcc_bitbuf *op, int scale, int mantb,
+                                  int *d, int *s, unsigned long long *v, _Bool is_neg) {
+  int dig = *d;
+  if (dig > scale) {
+    __asm("push %%rax;stmxcsr (%%rsp);orl $40,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+
+    int mode = ({long f;__asm("push %%rax;stmxcsr (%%rsp);pop %%rax":"=a"(f)); f>>13&3;});
+    return 1 + (mode == 0 || mode == (is_neg ? 1 : 2));
+  }
+
+  _Bool inc = 0;
+  int span = dig - __slimcc_bitint_ctz(bits, op);
+  if (span > mantb + 1) {
+    __asm("push %%rax;stmxcsr (%%rsp);orl $32,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+
+    int mode = ({long f;__asm("push %%rax;stmxcsr (%%rsp);pop %%rax":"=a"(f)); f>>13&3;});
+    if (mode == 0) {
+      int pos = dig - mantb - 2 + (span == mantb + 2);
+      inc = (&op->as64)[pos / 64] & (1ULL << pos % 64);
+    } else if (mode == (is_neg ? 1 : 2)) {
+      inc = 1;
+    }
+    span = mantb + 1;
+  }
+
+  int idx = (dig - 1) / 64;
+  int ofs = span - ((dig - 1) % 64 + 1);
+
+  unsigned long long mant = (&op->as64)[idx];
+  if (ofs > 0)
+    mant = (mant << ofs) | ((&op->as64)[idx - 1] >> (64 - ofs));
+  else if (ofs < 0)
+    mant = mant >> -ofs;
+
+  if (inc) {
+    if (!(++mant << (64 - mantb))) {
+      span = 1;
+      if (++dig > scale)
+        __asm("push %%rax;stmxcsr (%%rsp);orl $8,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+      *d = dig;
+    }
+  }
+
+  *v = mant;
+  *s = span;
+  return 0;
+}
+
+static float __slimcc_bitint_tof32(int bits, __slimcc_bitbuf *op, _Bool is_unsigned) {
+  _Bool is_neg = is_unsigned ? 0 : __slimcc_bitint_neg2pos(bits, op);
+
+  int dig = __slimcc_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(long long)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    float f;
+    int i;
+  } u = {.i = (int)is_neg << 31};
+
+  unsigned long long mant;
+  int span;
+  int res = __slimcc_bitint_tof_shared(bits, op, 128, 23, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i |= 0x7F800000 - (res == 1);
+    return u.f;
+  }
+
+  u.i |= ((dig + 126) << 23) | ((mant << (24 - span)) & ((1ULL << 23) - 1));
+  return u.f;
+}
+
+static double __slimcc_bitint_tof64(int bits, __slimcc_bitbuf *op, _Bool is_unsigned) {
+  _Bool is_neg = is_unsigned ? 0 : __slimcc_bitint_neg2pos(bits, op);
+
+  int dig = __slimcc_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(long long)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    double f;
+    long long i;
+  } u = {.i = (long long)is_neg << 63};
+
+  unsigned long long mant;
+  int span;
+  int res = __slimcc_bitint_tof_shared(bits, op, 1024, 52, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i |= 0x7FF0000000000000 - (res == 1);
+    return u.f;
+  }
+
+  u.i |= (((long long)dig + 1022) << 52) | (((mant << (53 - span)) & ((1ULL << 52) - 1)));
+  return u.f;
+}
+
+static long double __slimcc_bitint_tof80(int bits, __slimcc_bitbuf *op, _Bool is_unsigned) {
+  _Bool is_neg = is_unsigned ? 0 : __slimcc_bitint_neg2pos(bits, op);
+
+  int dig = __slimcc_bitint_digit_cnt(bits, op);
+
+  if (is_neg) {
+    if (dig < 64)
+      return -(long long)(&op->as64)[0];
+  } else {
+    if (dig <= 64)
+      return (&op->as64)[0];
+  }
+
+  union {
+    struct {
+      unsigned long long lo;
+      unsigned long long hi;
+    } i;
+    long double f;
+  } u = {.i = {.lo = 0x8000000000000000, .hi = is_neg << 15}};
+
+  unsigned long long mant;
+  int span;
+  int res = __slimcc_bitint_tof_shared(bits, op, 16384, 63, &dig, &span, &mant, is_neg);
+
+  if (res) {
+    u.i.lo |= 0ULL - (res == 1);
+    u.i.hi |= 0x7FFF - (res == 1);
+    return u.f;
+  }
+
+  u.i.lo |= mant << (64 - span);
+  u.i.hi |= dig + 16382;
+  return u.f;
+}
+
+static void __slimcc_bitint_fromf_shared(int bits, __slimcc_bitbuf *dst, unsigned long long mant,
+                                     int mantb, int expo, int scale,
+                                     _Bool is_neg, _Bool is_unsigned) {
+  int dig = expo - scale + 2;
+  if (dig < 1) {
+    __asm("push %%rax;stmxcsr (%%rsp);orl $32,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+    return;
+  }
+  if (dig > scale || (is_unsigned ? (is_neg || dig > bits) : (dig > bits - 1))) {
+    __asm("push %%rax;stmxcsr (%%rsp);orl $1,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+    return;
+  }
+
+  unsigned long long fill = mant | (1ULL << mantb);
+
+  int trunc = mantb + 1 - dig;
+  if (trunc > 0)
+    if (fill << (64 - trunc))
+      __asm("push %%rax;stmxcsr (%%rsp);orl $32,(%%rsp);ldmxcsr (%%rsp);pop %%rax":::"ax");
+
+  int idx = (dig - 1) / 64;
+  int ofs = (dig - 1) % 64 - mantb;
+  (&dst->as64)[idx] = ofs > 0 ? fill << ofs : fill >> -ofs;
+  if (ofs < 0 && idx > 0)
+    (&dst->as64)[idx - 1] = fill << (64 + ofs);
+
+  if (is_neg)
+    __slimcc_bitint_neg(bits, dst);
+}
+
+static void __slimcc_bitint_fromf32(int bits, __slimcc_bitbuf *dst, _Bool is_unsigned, float val) {
+  int cnt = (bits + 63) / 64;
+
+  for (int i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    unsigned i;
+    float f;
+  } u = {.f = val};
+
+  __slimcc_bitint_fromf_shared(bits, dst, u.i & ((1ULL << 23) - 1), 23, u.i >> 23 & 255, 128,
+                           u.i >> 31, is_unsigned);
+}
+
+static void __slimcc_bitint_fromf64(int bits, __slimcc_bitbuf *dst, _Bool is_unsigned, double val) {
+  int cnt = (bits + 63) / 64;
+
+  for (int i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    unsigned long long i;
+    double f;
+  } u = {.f = val};
+
+  __slimcc_bitint_fromf_shared(bits, dst, u.i & ((1ULL << 52) - 1), 52, u.i >> 52 & 2047,
+                           1024, u.i >> 63, is_unsigned);
+}
+
+static void __slimcc_bitint_fromf80(int bits, __slimcc_bitbuf *dst, _Bool is_unsigned, long double val) {
+  int cnt = (bits + 63) / 64;
+
+  for (int i = 0; i < cnt; i++)
+    (&dst->as64)[i] = 0;
+
+  if (!val)
+    return;
+
+  union {
+    long double f;
+    struct {
+      unsigned long long lo;
+      unsigned long long hi;
+    } i;
+  } u = {.f = val};
+
+  __slimcc_bitint_fromf_shared(bits, dst, u.i.lo & ((1ULL << 63) - 1), 63, u.i.hi & 32767,
+                           16384, u.i.hi >> 15 & 1, is_unsigned);
 }
