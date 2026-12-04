@@ -165,9 +165,14 @@ struct FuncContext {
   DeferStmt *defr;
   bool use_vla;
   bool dont_dealloc_vla;
-  bool is_static_init_context;
   Token *defr_ctx;
 };
+
+typedef enum {
+  EVCTX_SINIT = 0,
+  EVCTX_SASSERT,
+  EVCTX_LOCAL,
+} EvalScope;
 
 static Obj *globals = &(Obj){0};
 static Scope *scope = &(Scope){0};
@@ -175,8 +180,8 @@ static HashMap symbols;
 static FuncContext *fnctx;
 static bool *eval_recover;
 static bool eval_strict;
-static bool eval_fenv_on;
-static bool eval_sassert;
+
+static EvalScope eval_scope;
 
 static bool is_type_kw(TokenKind kind);
 static bool is_typename(Token *tok);
@@ -242,10 +247,6 @@ static bool is_const_bitint(Node *node, BitBuf **result);
 static bool int_or_trunc_bitint(Node **node, bool chk_narrow);
 static Node *resolve_local_gotos(void);
 static void push_goto(Node *node);
-
-static bool is_const_context(void) {
-  return fnctx ? fnctx->is_static_init_context : !scope->parent;
-}
 
 static void enter_scope(void) {
   Scope *sc = arena_calloc(&ast_arena, sizeof(Scope));
@@ -1313,6 +1314,9 @@ static void func_params(Token *tok, Type *fn_ty, bool is_def) {
   }
 
   if (is_typename(tok)) {
+    EvalScope prv_evsc = eval_scope;
+    eval_scope = EVCTX_LOCAL;
+
     enter_fn_scope(fn_ty);
 
     Obj head = {0};
@@ -1344,7 +1348,9 @@ static void func_params(Token *tok, Type *fn_ty, bool is_def) {
     }
     fn_ty->pre_calc = expr;
     fn_ty->param_list = head.param_next;
+
     leave_scope();
+    eval_scope = prv_evsc;
     return;
   }
 
@@ -1877,7 +1883,7 @@ static Node *calc_vla(Type *ty, Token *tok) {
   Node *n = NULL;
   do {
     if (ty->kind == TY_VLA && ty->vla_len_expr && !ty->vla_len_val) {
-      if (is_const_context()) {
+      if (eval_scope != EVCTX_LOCAL) {
         chain_expr(&n, new_unknown(ty_size_t, ty->vla_len_expr->tok));
         continue;
       }
@@ -2150,7 +2156,7 @@ static void designation(Token **rest, Token *tok, Initializer *init, bool post_b
     prepare_array_init(init, init->ty);
 
     Token *start = tok;
-    if (begin == end || is_const_context()) {
+    if (begin == end || eval_scope != EVCTX_LOCAL) {
       for (int i = begin; i <= end; i++)
         designation(&tok, start, &init->list.data[i], true, ctx);
     } else {
@@ -2810,11 +2816,9 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
 }
 
 static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
-  bool ctx = false;
-  if (fnctx) {
-    ctx = fnctx->is_static_init_context;
-    fnctx->is_static_init_context = true;
-  }
+  EvalScope prv = eval_scope;
+  eval_scope = EVCTX_SINIT;
+
   Initializer init = {0};
   initializer(rest, tok, &init, var);
 
@@ -2828,16 +2832,13 @@ static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
 
   free_initializers(&init);
 
-  if (fnctx)
-    fnctx->is_static_init_context = ctx;
+  eval_scope = prv;
 }
 
 static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *var) {
-  bool ctx = false;
-  if (fnctx) {
-    ctx = fnctx->is_static_init_context;
-    fnctx->is_static_init_context = true;
-  }
+  EvalScope prv = eval_scope;
+  eval_scope = EVCTX_SINIT;
+
   Initializer init = {0};
   initializer(rest, tok, &init, init_var);
 
@@ -2845,8 +2846,7 @@ static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *
 
   free_initializers(&init);
 
-  if (fnctx)
-    fnctx->is_static_init_context = ctx;
+  eval_scope = prv;
 }
 
 static void constexpr_initializer2(Initializer *init, Obj *init_var, Obj *var) {
@@ -2888,11 +2888,11 @@ static bool is_typename_paren(Token **rest, Token *tok, Type **ty, VarAttr *attr
 }
 
 static void eval_static_assert(Token **rest, Token *tok) {
+  EvalScope prv_evsc = eval_scope;
+  eval_scope = EVCTX_SASSERT;
+
   Node *node = conditional(&tok, skip_tk(tok, TK_LPAREN));
   add_type(node);
-
-  bool prv = eval_sassert;
-  eval_sassert = true;
 
   bool res;
   if (is_integer(node->ty)) {
@@ -2905,7 +2905,7 @@ static void eval_static_assert(Token **rest, Token *tok) {
     error_tok(tok, "static_assert argument not integer");
   }
 
-  eval_sassert = prv;
+  eval_scope = prv_evsc;
 
   if (!res)
     error_tok(tok, "static assertion failed");
@@ -4118,50 +4118,58 @@ void eval_fp(Node *node, FPVal *fval) {
   }
 }
 
+#ifndef BOOTSTRAP_NO_FENV
+static int eval_restore_fenv(fenv_t *prv) {
+  int e;
+  if (eval_scope == EVCTX_SASSERT)
+    e = FE_INVALID | FE_OVERFLOW;
+  else
+    e = FE_ALL_EXCEPT;
+
+  int fail = fetestexcept(e);
+  fesetenv(prv);
+  return fail;
+}
+#endif
+
 static int64_t eval_fp_int_cast(Node *node) {
 #ifndef BOOTSTRAP_NO_FENV
-  bool chk_fenv = false;
-  if (!eval_fenv_on && !eval_sassert && !is_const_context()) {
-    chk_fenv = eval_fenv_on = true;
-    feclearexcept(FE_ALL_EXCEPT);
-  }
+  fenv_t prv;
+  if (eval_scope != EVCTX_SINIT)
+    feholdexcept(&prv);
 #endif
+
+  long_double_t fval = eval_double2(node->m.lhs);
 
   int64_t val;
   if (node->ty->kind == TY_BOOL)
-    val = !!eval_double2(node->m.lhs);
+    val = !!fval;
   else if (node->ty->size == 8 && node->ty->is_unsigned)
-    val = (uint64_t)eval_double2(node->m.lhs);
+    val = (uint64_t)fval;
   else
-    val = eval_sign_extend(node->ty, eval_double2(node->m.lhs));
+    val = eval_sign_extend(node->ty, fval);
 
 #ifndef BOOTSTRAP_NO_FENV
-  if (chk_fenv) {
-    eval_fenv_on = false;
-    if (fetestexcept(FE_ALL_EXCEPT))
+  if (eval_scope != EVCTX_SINIT)
+    if (eval_restore_fenv(&prv))
       return eval_error(node);
-  }
 #endif
   return val;
 }
 
 static long_double_t eval_double(Node *node) {
 #ifndef BOOTSTRAP_NO_FENV
-  bool chk_fenv = false;
-  if (!eval_fenv_on && !eval_sassert && !is_const_context()) {
-    chk_fenv = eval_fenv_on = true;
-    feclearexcept(FE_ALL_EXCEPT);
-  }
+  fenv_t prv;
+  if (eval_scope != EVCTX_SINIT)
+    feholdexcept(&prv);
 #endif
 
   long_double_t val = eval_double2(node);
 
 #ifndef BOOTSTRAP_NO_FENV
-  if (chk_fenv) {
-    eval_fenv_on = false;
-    if (fetestexcept(FE_ALL_EXCEPT))
+  if (eval_scope != EVCTX_SINIT)
+    if (eval_restore_fenv(&prv))
       return eval_error(node);
-  }
 #endif
   return val;
 }
@@ -4552,7 +4560,7 @@ static Node *vla_cond_result_len2(Type *ty) {
 }
 
 Type *vla_cond_result_len(Type *ty1, Type *ty2, Type *base, Node **cond, Obj **cond_var) {
-  if (is_const_context())
+  if (eval_scope != EVCTX_LOCAL)
     return vla_of(base, new_unknown(ty_size_t, (*cond)->tok), 0);
 
   Node *len1 = vla_cond_result_len2(ty1);
@@ -5548,7 +5556,7 @@ static Node *compound_literal(Token **rest, Token *tok) {
 
   tok = skip_tk(tok, TK_RPAREN);
 
-  if (is_const_context() || (attr.strg & SC_STATIC)) {
+  if (eval_scope == EVCTX_SINIT || (attr.strg & SC_STATIC)) {
     Obj *var = new_anon_gvar(ty);
     var->is_compound_lit = true;
     var->alt_align = attr.align;
@@ -6166,6 +6174,9 @@ static void func_definition(Token **rest, Token *tok, Obj *fn, Type *ty) {
   Type *prot_ty = fn->ty;
   fn->ty = ty;
 
+  EvalScope prv_evsc = eval_scope;
+  eval_scope = EVCTX_LOCAL;
+
   fnctx = &(FuncContext){.fn = fn};
 
   Node *precalc = NULL;
@@ -6201,6 +6212,7 @@ static void func_definition(Token **rest, Token *tok, Obj *fn, Type *ty) {
   emit_text(fn);
 
   fnctx = NULL;
+  eval_scope = prv_evsc;
 }
 
 static void set_returns_twice(Obj *fn) {
