@@ -817,7 +817,7 @@ test_haproxy() {
 }
 
 test_hare() {
- url_tar https://git.sr.ht/~sircmpwn/harec/archive/0.26.0.tar.gz harec
+ url_tar https://git.sr.ht/~sircmpwn/harec/archive/0.26.3.tar.gz harec
  mv configs/linux.mk config.mk
  make CC="$CC" check
 }
