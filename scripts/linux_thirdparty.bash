@@ -1089,7 +1089,7 @@ test_libflac() {
 }
 
 test_libfyaml() {
- github_tar pantoniou libfyaml v1.0.0-beta2
+ github_tar pantoniou libfyaml v1.0.0-rc2
  replace_line "if(NOT WIN32 AND NOT MSVC)" "if(FALSE)" CMakeLists.txt
  sed -i 's|-std=c2x COMPILER_SUPPORTS_GNU2X|-std=gnu23 COMPILER_SUPPORTS_GNU2X|g' CMakeLists.txt
  sed -i 's|-std=gnu2x|-std=gnu23|g' CMakeLists.txt
