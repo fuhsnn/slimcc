@@ -1649,7 +1649,7 @@ test_mpack() {
 }
 
 test_mpg123() {
- url_bz https://sourceforge.net/projects/mpg123/files/mpg123/1.33.7/mpg123-1.33.7.tar.bz2/download mpg123
+ url_bz https://sourceforge.net/projects/mpg123/files/mpg123/1.34.1/mpg123-1.34.1.tar.bz2/download mpg123
  fix_and_configure
  make check
 }
