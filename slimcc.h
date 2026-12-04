@@ -28,12 +28,6 @@
 # pragma STDC FENV_ACCESS ON
 #endif
 
-#if defined(__has_builtin)
-# define SLIMCC_HAS_BUILTIN(x) __has_builtin(x)
-#else
-# define SLIMCC_HAS_BUILTIN(x) 0
-#endif
-
 #if defined(__has_attribute)
 # define SLIMCC_HAS_ATTR(x) __has_attribute(x)
 #else
@@ -87,16 +81,20 @@
 # define NORETURN
 #endif
 
-#if defined(__SIZEOF_LONG_LONG__) && __SIZEOF_LONG_LONG__ == 8
-# if SLIMCC_HAS_BUILTIN(__builtin_popcountll)
-#  define Pop64(x) __builtin_popcountll((uint64_t)(x))
-# endif
-# if SLIMCC_HAS_BUILTIN(__builtin_ctzll)
-#  define Ctz64(x) __builtin_ctzll((uint64_t)(x))
-# endif
-# if SLIMCC_HAS_BUILTIN(__builtin_clzll)
-#  define Clz64(x) __builtin_clzll((uint64_t)(x))
-# endif
+#if defined(__GNUC__) && defined(__SIZEOF_LONG_LONG__) && __SIZEOF_LONG_LONG__ == 8
+# define Pop64(x) __builtin_popcountll(x)
+
+# define Ctz64(x)                \
+   __extension__({               \
+    uint64_t v = (x);            \
+    v ? __builtin_ctzll(v) : 64; \
+   })
+
+# define Clz64(x)                \
+   __extension__({               \
+    uint64_t v = (x);            \
+    v ? __builtin_clzll(v) : 64; \
+   })
 #endif
 
 #if defined(__has_include)
@@ -118,8 +116,10 @@
 # define Pop64(x) _pop64_impl(x)
 static inline int _pop64_impl(uint64_t v) {
   int cnt = 0;
-  for (; v; cnt++)
+  while (v) {
     v &= v - 1;
+    cnt++;
+  }
   return cnt;
 }
 #endif
@@ -127,7 +127,24 @@ static inline int _pop64_impl(uint64_t v) {
 #ifndef Ctz64
 # define Ctz64(x) _ctz64_impl(x)
 static inline int _ctz64_impl(uint64_t v) {
-  return Pop64((v & -v) - 1);
+  int cnt = 0;
+  while (v) {
+    v <<= 1;
+    cnt++;
+  }
+  return 64 - cnt;
+}
+#endif
+
+#ifndef Clz64
+# define Clz64(x) _clz64_impl(x)
+static inline int _clz64_impl(uint64_t v) {
+  int cnt = 0;
+  while (v) {
+    v >>= 1;
+    cnt++;
+  }
+  return 64 - cnt;
 }
 #endif
 
