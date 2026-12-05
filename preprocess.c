@@ -1259,27 +1259,31 @@ static Token *embed_file(Token *cont, Token *tok, const char *path, Token *start
   return head.next;
 }
 
-// Read #line arguments
-static void read_line_marker(Token **rest, Token *tok) {
-  Token *start = tok;
-  tok = expand_tok(split_line(rest, tok));
+static void read_line_marker(Token **rest, Token *start) {
+  Token *tok = expand_tok(split_line(rest, start));
 
-  Node node = {.tok = start};
-  convert_pp_number(tok, &node);
-  if (node.ty->kind != TY_INT)
+  int32_t val;
+  if (!(tok->kind == TK_PP_NUM && line_marker_int(tok, &val)))
     error_tok(tok, "invalid line marker");
 
-  start->file->line_delta = node.num.val - start->line_no - 1;
+  start->file->line_delta = val - (start->line_no + 1);
 
   tok = tok->next;
   if (tok->kind == TK_EOF)
     return;
 
-  if (tok->kind != TK_STR && tok->kind != TK_ASM_STR)
-    error_tok(tok, "filename expected");
+  if (tok->kind == TK_STR &&
+      tok->len > 2 &&
+      *tok->loc == '\"' &&
+      tok->loc[tok->len - 1] == '\"') {
 
-  start->file->display_file_no = add_display_file(tok->str);
-  *rest = add_fmark2(*rest, start->line_no + 1);
+    char *str = arena_copy_string(&cc1_arena, tok->loc + 1, tok->len - 2);
+
+    start->file->display_file_no = add_display_file(str);
+    *rest = add_fmark2(*rest, (start->line_no + 1));
+    return;
+  }
+  error_tok(tok, "invalid filename");
 }
 
 static void finalize_tok2(Token *tok, Token *orig) {
