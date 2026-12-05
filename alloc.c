@@ -66,7 +66,7 @@ static void *allocate(Arena *arena, size_t sz, bool clear) {
 }
 
 char *arena_format(Arena *arena, const char *fmt, ...) {
-  void *ptr = &arena->cur->buf[arena->used];
+  char *ptr = &arena->cur->buf[arena->used];
   size_t n = ARENA_POOL_SIZE - arena->used;
 
 #if defined(USE_ASAN)
@@ -91,7 +91,7 @@ char *arena_format(Arena *arena, const char *fmt, ...) {
     internal_error();
 
   arena->cur = arena->cur->next = new_pool();
-  ptr = &arena->cur->buf;
+  ptr = arena->cur->buf;
   arena->used = aligned_sz;
 
 #if defined(USE_ASAN)
