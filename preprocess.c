@@ -54,7 +54,7 @@ struct tm *cur_time;
 static Token *preprocess3(Token *tok);
 static Macro *find_macro(Token *tok);
 static bool expand_macro(Token **rest, Token *tok, Macro *m, bool is_root);
-static Token *directives(Token **cur, Token *start, bool is_root);
+static void directives(Token **cur, Token **rest, Token *start, bool is_root);
 static Token *subst(Token *tok, MacroContext *ctx);
 static bool is_supported_attr(Token *tok);
 static const char *supported_c_attr(Token **rest, Token *tok);
@@ -74,13 +74,9 @@ static Token *skip_line(Token *tok) {
   return tok;
 }
 
-static Token *get_line(Token **cur, Token *tok) {
-  (*cur)->next = tok;
-  do {
-    (*cur) = tok;
-    tok = tok->next;
-  } while (!tok->at_bol);
-  return tok;
+static void chk_extra(Token *tok) {
+  if (tok->kind != TK_EOF)
+    warn_tok(tok, "extra token");
 }
 
 #if EAGER_FREE
@@ -178,7 +174,8 @@ static void pop_macro_lock_until(Token *tok, Token *end) {
     pop_macro_lock(tok);
 }
 
-static Token *skip_cond_incl(Token *tok) {
+static void skip_cond_incl(Token **rest) {
+  Token *tok = *rest;
   Token *start = tok;
   Token *last = NULL;
   int lvl = 0;
@@ -208,7 +205,7 @@ static Token *skip_cond_incl(Token *tok) {
     tok->alloc_next = start->alloc_next;
     to_freelist(start, last);
   }
-  return tok;
+  *rest = tok;
 }
 
 static Token *copy_line(Token **rest, Token *tok) {
@@ -223,22 +220,20 @@ static Token *copy_line(Token **rest, Token *tok) {
   return head.next;
 }
 
-static Token *split_line2(Token **rest, Token *tok, Token **last) {
-  Token head = {.next = tok};
-  Token *cur = &head;
+static Token *split_line(Token **rest, Token *tok, Token **last) {
+  if (tok->at_bol) {
+    *rest = tok;
+    return NULL;
+  }
+  Token *start = tok;
 
-  while (!cur->next->at_bol)
-    cur = cur->next;
+  while (!tok->next->at_bol)
+    tok = tok->next;
 
-  if (last && cur != &head)
-    *last = cur;
-  *rest = cur->next;
-  cur->next = new_eof(tok);
-  return head.next;
-}
-
-static Token *split_line(Token **rest, Token *tok) {
-  return split_line2(rest, tok, NULL);
+  *last = tok;
+  *rest = tok->next;
+  tok->next = new_eof(tok);
+  return start;
 }
 
 static Token *split_paren2(Token **rest, Token *tok, Token *next) {
@@ -429,12 +424,6 @@ static bool get_cond_incl(CondIncl **cond) {
   return true;
 }
 
-static bool has_macro(Token *tok) {
-  if (tok->kind != TK_IDENT)
-    error_tok(tok, "expected an identifier");
-  return hashmap_get2(&macros, tok->loc, tok->len);
-}
-
 static Macro *find_macro(Token *tok) {
   return hashmap_get2(&macros, tok->loc, tok->len);
 }
@@ -507,18 +496,19 @@ static void chk_macro_startend(Token *first, Token *last) {
   }
 }
 
-static void read_macro_definition(Token **rest, Token *tok) {
+static void read_macro_definition(Token *tok, Token *last) {
   Macro *m = read_macro_name(&tok, tok);
-  Token *last;
-  m->body = split_line2(rest, tok, &last);
+  m->body = tok;
 
   chk_macro_startend(m->body, last);
 }
 
-static void read_macro_definition2(Token **rest, Token *tok) {
-  Token *start = tok;
-  Macro *m = read_macro_name(&tok, tok);
-  tok = skip_line(tok);
+static void read_macro_definition2(Token **rest, Token *start) {
+  Token *tok;
+  Macro *m = read_macro_name(&tok, start->next);
+  chk_extra(tok);
+
+  tok = *rest;
 
   Token head = {0};
   Token *cur = &head;
@@ -929,7 +919,7 @@ static Token *prepare_funclike_args(Token *start) {
 
     if (!locked_macros) {
       if (Ishash2(tok)) {
-        tok = directives(&cur, tok, false);
+        directives(&cur, &tok, tok, false);
         continue;
       }
     } else {
@@ -1153,16 +1143,16 @@ static char *read_include_filename(Token *tok, const char **dir) {
   return read_filename(NULL, tok, dir);
 }
 
-static Token *include_file(Token *tok, const char *path, Token *filename_tok, InclIdx idx) {
+static void include_file(Token **rest, const char *path, Token *filename_tok, InclIdx idx) {
   char realpathbuf[PATH_MAX];
   get_realpath(path, realpathbuf);
 
   if (hashmap_get(&pragma_once, realpathbuf))
-    return tok;
+    return;
 
   char *guard_name = hashmap_get(&include_guards, path);
   if (guard_name && hashmap_get(&macros, guard_name))
-    return tok;
+    return;
 
   Token *end = NULL;
   Token *start = tokenize_file(path, filename_tok, &end);
@@ -1173,9 +1163,10 @@ static Token *include_file(Token *tok, const char *path, Token *filename_tok, In
   if (!end) {
     Token *t = add_fmark(start);
     if (t == start)
-      return tok;
-    t->next = tok;
-    return t;
+      return;
+    t->next = *rest;
+    *rest = t;
+    return;
   }
 
   if (Ishash(start) &&
@@ -1184,8 +1175,8 @@ static Token *include_file(Token *tok, const char *path, Token *filename_tok, In
       equal(end, "endif"))
     start->is_incl_guard = end->is_incl_guard = true;
 
-  end->next = tok;
-  return add_fmark(start);
+  end->next = *rest;
+  *rest = add_fmark(start);
 }
 
 static Token *embed_file(Token *cont, Token *tok, const char *path, Token *start) {
@@ -1261,7 +1252,7 @@ static Token *embed_file(Token *cont, Token *tok, const char *path, Token *start
 }
 
 static void read_line_marker(Token **rest, Token *start) {
-  Token *tok = expand_tok(split_line(rest, start));
+  Token *tok = expand_tok(start);
 
   int32_t val;
   if (!(tok->kind == TK_PP_NUM && line_marker_int(tok, &val)))
@@ -1315,7 +1306,7 @@ void preprocess2(Token *tok, Token **cur) {
     }
 
     if (Ishash2(tok) && !locked_macros) {
-      tok = directives(cur, tok, true);
+      directives(cur, &tok, tok, true);
       continue;
     }
 
@@ -1334,99 +1325,103 @@ void preprocess2(Token *tok, Token **cur) {
     internal_error();
 }
 
-static Token *pass_line(Token **cur, Token *tok) {
-  Token *start = tok;
-  tok = get_line(cur, start);
+static void pass_line(Token **cur, Token *start, Token *last) {
+  (*cur)->next = start;
+  *cur = last;
 
-  for (Token *t = start; t != tok; t = t->next)
+  for (Token *t = start; t->kind != TK_EOF; t = t->next)
     finalize_tok(t);
-
-  return tok;
 }
 
-static Token *directives(Token **cur, Token *start, bool is_root) {
-  Token *tok = start->next;
+static Token *ifdef_arg(Token *tok) {
+  Token *name = ident_tok(&tok, tok);
+  chk_extra(tok);
+  return name;
+}
 
-  if (tok->at_bol)
-    return tok;
-
-  if (equal(tok, "embed")) {
-    Token *file_tok = tok->next;
-    Token *cont;
-    const char *dir = NULL;
-    char *filename = read_filename(&tok, split_line(&cont, file_tok), &dir);
-    const char *path = search_include_paths(filename, dir);
-    if (ignore_missing_dep(path, filename, file_tok))
-      return cont;
-    return embed_file(cont, tok, path, file_tok);
-  }
+static void directives(Token **cur, Token **rest, Token *start, bool is_root) {
+  Token *last;
+  Token *tok = split_line(rest, start->next, &last);
+  if (!tok)
+    return;
 
   if (equal(tok, "include")) {
     Token *file_tok = tok->next;
     const char *dir = NULL;
-    char *filename = read_include_filename(split_line(&tok, file_tok), &dir);
+    char *filename = read_include_filename(file_tok, &dir);
 
     InclIdx idx = INCL_REL;
     const char *path = search_include_paths2(filename, dir, &idx, false);
-    if (ignore_missing_dep(path, filename, file_tok))
-      return tok;
-    return include_file(tok, path, file_tok, idx);
+
+    if (!ignore_missing_dep(path, filename, file_tok))
+      include_file(rest, path, file_tok, idx);
+    return;
   }
 
   if (equal(tok, "include_next")) {
     Token *file_tok = tok->next;
     const char *dir = NULL;
-    char *filename = read_include_filename(split_line(&tok, file_tok), &dir);
+    char *filename = read_include_filename(file_tok, &dir);
 
     InclIdx idx = file_tok->file->incl_idx + 1;
     const char *path = search_include_paths2(filename, dir, &idx, false);
-    if (ignore_missing_dep(path, filename, file_tok))
-      return tok;
-    return include_file(tok, path, file_tok, idx);
+
+    if (!ignore_missing_dep(path, filename, file_tok))
+      include_file(rest, path, file_tok, idx);
+    return;
+  }
+
+  if (equal(tok, "embed")) {
+    Token *file_tok = tok->next;
+    const char *dir = NULL;
+    char *filename = read_filename(&tok, file_tok, &dir);
+
+    const char *path = search_include_paths(filename, dir);
+
+    if (!ignore_missing_dep(path, filename, file_tok))
+      *rest = embed_file(*rest, tok, path, file_tok);
+    return;
   }
 
   if (equal(tok, "define")) {
-    read_macro_definition(&tok, tok->next);
-    return tok;
+    read_macro_definition(tok->next, last);
+    return;
   }
 
   if (equal(tok, "def")) {
-    read_macro_definition2(&tok, tok->next);
-    return tok;
+    read_macro_definition2(rest, tok);
+    return;
   }
 
   if (equal(tok, "undef")) {
-    tok = tok->next;
-    if (tok->kind != TK_IDENT)
-      error_tok(tok, "macro name must be an identifier");
-    undef_macro2(tok);
-    return skip_line(tok->next);
+    undef_macro2(ifdef_arg(tok->next));
+    return;
   }
 
   if (equal(tok, "if")) {
-    bool active = eval_pp_const_expr(split_line(&tok, tok->next));
+    bool active = eval_pp_const_expr(tok->next);
     push_cond_incl(start, active);
     if (!active)
-      return skip_cond_incl(tok);
-    return tok;
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "ifdef")) {
-    bool active = has_macro(tok->next);
+    bool active = find_macro(ifdef_arg(tok->next));
+
     push_cond_incl(start, active);
-    tok = skip_line(tok->next->next);
     if (!active)
-      return skip_cond_incl(tok);
-    return tok;
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "ifndef")) {
-    bool active = !has_macro(tok->next);
+    bool active = !find_macro(ifdef_arg(tok->next));
+
     push_cond_incl(start, active);
-    tok = skip_line(tok->next->next);
     if (!active)
-      return skip_cond_incl(tok);
-    return tok;
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "elif")) {
@@ -1435,11 +1430,11 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
       error_tok(start, "stray #elif");
     cond->tok->is_incl_guard = false;
 
-    if (!cond->been_active && eval_pp_const_expr(split_line(&tok, tok->next))) {
+    if (!cond->been_active && eval_pp_const_expr(tok->next))
       cond->been_active = true;
-      return tok;
-    }
-    return skip_cond_incl(tok);
+    else
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "elifdef")) {
@@ -1448,11 +1443,13 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
       error_tok(start, "stray #elifdef");
     cond->tok->is_incl_guard = false;
 
-    if (!cond->been_active && has_macro(tok->next)) {
+    Token *name = ifdef_arg(tok->next);
+
+    if (!cond->been_active && find_macro(name))
       cond->been_active = true;
-      return skip_line(tok->next->next);
-    }
-    return skip_cond_incl(tok);
+    else
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "elifndef")) {
@@ -1461,11 +1458,13 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
       error_tok(start, "stray #elifndef");
     cond->tok->is_incl_guard = false;
 
-    if (!cond->been_active && !has_macro(tok->next)) {
+    Token *name = ifdef_arg(tok->next);
+
+    if (!cond->been_active && !find_macro(name))
       cond->been_active = true;
-      return skip_line(tok->next->next);
-    }
-    return skip_cond_incl(tok);
+    else
+      skip_cond_incl(rest);
+    return;
   }
 
   if (equal(tok, "else")) {
@@ -1475,11 +1474,10 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
     cond->tok->is_incl_guard = false;
     cond->is_else = true;
 
-    tok = skip_line(tok->next);
-
     if (cond->been_active)
-      return skip_cond_incl(tok);
-    return tok;
+      skip_cond_incl(rest);
+    chk_extra(tok->next);
+    return;
   }
 
   if (equal(tok, "endif")) {
@@ -1494,17 +1492,18 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
     }
 
     cond_incl.cnt--;
-    return skip_line(tok->next);
+    chk_extra(tok->next);
+    return;
   }
 
   if (equal(tok, "line")) {
-    read_line_marker(&tok, tok->next);
-    return tok;
+    read_line_marker(rest, tok->next);
+    return;
   }
 
   if (tok->kind == TK_PP_NUM && !opt_cc1_asm_pp) {
-    read_line_marker(&tok, tok);
-    return tok;
+    read_line_marker(rest, tok);
+    return;
   }
 
   if (equal(tok, "error"))
@@ -1512,26 +1511,27 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
 
   if (equal(tok, "warning")) {
     warn_tok(tok, "warning");
-    do {
-      tok = tok->next;
-    } while (!tok->at_bol);
-    return tok;
+    return;
   }
 
   if (is_root) {
     if (equal(tok, "pragma")) {
-      if (equal(tok->next, "once")) {
+      if (consume(&tok, tok->next, "once")) {
         char realpathbuf[PATH_MAX];
-        get_realpath(tok->file->name, realpathbuf);
+        get_realpath(start->file->name, realpathbuf);
 
         hashmap_put(&pragma_once, arena_strdup(&cc1_arena, realpathbuf), (void *)1);
-        return skip_line(tok->next->next);
+        chk_extra(tok);
+        return;
       }
-      return pass_line(cur, start);
+      pass_line(cur, start, last);
+      return;
     }
 
-    if (opt_cc1_asm_pp)
-      return pass_line(cur, start);
+    if (opt_cc1_asm_pp) {
+      pass_line(cur, start, last);
+      return;
+    }
   }
 
   error_tok(tok, "invalid preprocessor directive");
