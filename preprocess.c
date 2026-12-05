@@ -1181,7 +1181,7 @@ static Token *include_file(Token *tok, const char *path, Token *filename_tok, In
       equal(start->next, "ifndef") &&
       start->next->next->kind == TK_IDENT &&
       equal(end, "endif"))
-    start->next->is_incl_guard = end->is_incl_guard = true;
+    start->is_incl_guard = end->is_incl_guard = true;
 
   end->next = tok;
   return add_fmark(start);
@@ -1412,7 +1412,7 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
 
   if (equal(tok, "ifdef")) {
     bool active = has_macro(tok->next);
-    push_cond_incl(tok, active);
+    push_cond_incl(start, active);
     tok = skip_line(tok->next->next);
     if (!active)
       return skip_cond_incl(tok);
@@ -1421,7 +1421,7 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
 
   if (equal(tok, "ifndef")) {
     bool active = !has_macro(tok->next);
-    push_cond_incl(tok, active);
+    push_cond_incl(start, active);
     tok = skip_line(tok->next->next);
     if (!active)
       return skip_cond_incl(tok);
@@ -1487,9 +1487,9 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
       error_tok(start, "stray #endif");
 
     if (tok->is_incl_guard && cond->tok->is_incl_guard && tok->file == cond->tok->file) {
-      Token *name_tok = cond->tok->next;
-      char *guard_name = arena_copy_string(&pp_arena, name_tok->loc, name_tok->len);
-      hashmap_put(&include_guards, tok->file->name, guard_name);
+      Token *name = cond->tok->next->next;
+      char *str = arena_copy_string(&pp_arena, name->loc, name->len);
+      hashmap_put(&include_guards, tok->file->name, str);
     }
 
     cond_incl.cnt--;
