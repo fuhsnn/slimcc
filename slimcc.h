@@ -507,6 +507,7 @@ void tokenize_string_literal(Token *tok, Type *basety);
 Token *tokenize(File *file, SlashDelta *delta, Token **end);
 void convert_pp_number(Token *tok, Node *node);
 bool is_pp_token_int(Token *tok);
+bool line_marker_int(Token *tok, int32_t *val);
 TokenKind ident_keyword(Token *tok);
 void convert_ucn_ident(Token *tok);
 
