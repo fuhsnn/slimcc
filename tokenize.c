@@ -24,8 +24,8 @@ static void canonicalize_newline(char *p);
 static void remove_trigraphs(char *p);
 static void remove_backslash_newline(char *p, SlashDelta *dlt);
 
-#define Startswith2(p, x, y) ((*(p) == x) && ((p)[1] == y))
-#define Startswith3(p, x, y, z) ((*(p) == x) && ((p)[1] == y) && ((p)[2] == z))
+#define Matchchar2(p, x, y) (*(p) == (x) && (p)[1] == (y))
+#define Matchchar3(p, x, y, z) (*(p) == (x) && (p)[1] == (y) && (p)[2] == (z))
 
 #define Is_c_ident(c) (Isalnum(c) || (c) == '_' || (c) == '$')
 
@@ -267,7 +267,7 @@ static int read_punct(const char *p, TokenKind *k) {
   case '^': return (p[1] == '=') ? (*k = TK_XOR_EQ, 2) : (*k = TK_XOR, 1);
   case '=': return (p[1] == '=') ? (*k = TK_EQ2, 2) : (*k = TK_EQ, 1);
   case '#': return (p[1] == '#') ? (*k = TK_HASH2, 2) : (*k = TK_HASH, 1);
-  case '.': return Startswith2(p + 1, '.', '.') ? (*k = TK_DOT3, 3) : (*k = TK_DOT, 1);
+  case '.': return Matchchar2(p + 1, '.', '.') ? (*k = TK_DOT3, 3) : (*k = TK_DOT, 1);
   case '&':
     switch (p[1]) {
     case '&': return *k = TK_AND2, 2;
@@ -302,7 +302,7 @@ static int read_punct(const char *p, TokenKind *k) {
       switch (p[1]) {
       case '>': return *k = TK_RCURLY, 2;
       case ':':
-        return Startswith2(p + 2, '%', ':') ? (*k = TK_HASH2, 4) : (*k = TK_HASH, 2);
+        return Matchchar2(p + 2, '%', ':') ? (*k = TK_HASH2, 4) : (*k = TK_HASH, 2);
       }
     }
     return (p[1] == '=') ? (*k = TK_REM_EQ, 2) : (*k = TK_REM, 1);
@@ -880,7 +880,7 @@ static bool convert_pp_int(const char *loc, int len, Node *node) {
       ll = true, p += 2;
     else
       l = true, p += 1;
-  } else if (Startswith2(p, 'w', 'b') || Startswith2(p, 'W', 'B')) {
+  } else if (Matchchar2(p, 'w', 'b') || Matchchar2(p, 'W', 'B')) {
     wb = true, p += 2;
   }
 
@@ -1097,7 +1097,7 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
     }
 
     // Skip line comments.
-    if (Startswith2(p, '/', '/')) {
+    if (Matchchar2(p, '/', '/')) {
       p += 2;
       while (*p != '\n')
         p++;
@@ -1106,7 +1106,7 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
     }
 
     // Skip block comments.
-    if (Startswith2(p, '/', '*')) {
+    if (Matchchar2(p, '/', '*')) {
       const char *q = strstr(p + 2, "*/");
       if (!q)
         error_at(p, "unclosed block comment");
@@ -1159,7 +1159,7 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
       }
 
       // UTF-8 string literal
-      if (Startswith3(p, 'u', '8', '\"')) {
+      if (Matchchar3(p, 'u', '8', '\"')) {
         if (opt_std >= STD_C23)
           cur = cur->next = read_string_literal(p, p + 2, ty_uchar);
         else
@@ -1169,21 +1169,21 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
       }
 
       // UTF-16 string literal
-      if (Startswith2(p, 'u', '\"')) {
+      if (Matchchar2(p, 'u', '\"')) {
         cur = cur->next = read_utf16_string_literal(p, p + 1);
         p += cur->len;
         continue;
       }
 
       // Wide string literal
-      if (Startswith2(p, 'L', '\"')) {
+      if (Matchchar2(p, 'L', '\"')) {
         cur = cur->next = read_utf32_string_literal(p, p + 1, ty_wchar_t);
         p += cur->len;
         continue;
       }
 
       // UTF-32 string literal
-      if (Startswith2(p, 'U', '\"')) {
+      if (Matchchar2(p, 'U', '\"')) {
         cur = cur->next = read_utf32_string_literal(p, p + 1, ty_char32_t);
         p += cur->len;
         continue;
@@ -1197,28 +1197,28 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
       }
 
       // UTF-8 character literal
-      if (Startswith3(p, 'u', '8', '\'') && opt_std >= STD_C23) {
+      if (Matchchar3(p, 'u', '8', '\'') && opt_std >= STD_C23) {
         cur = cur->next = read_unicode_char_literal(p, p + 2, ty_uchar);
         p += cur->len;
         continue;
       }
 
       // UTF-16 character literal
-      if (Startswith2(p, 'u', '\'')) {
+      if (Matchchar2(p, 'u', '\'')) {
         cur = cur->next = read_unicode_char_literal(p, p + 1, ty_char16_t);
         p += cur->len;
         continue;
       }
 
       // Wide character literal
-      if (Startswith2(p, 'L', '\'')) {
+      if (Matchchar2(p, 'L', '\'')) {
         cur = cur->next = read_unicode_char_literal(p, p + 1, ty_wchar_t);
         p += cur->len;
         continue;
       }
 
       // UTF-32 character literal
-      if (Startswith2(p, 'U', '\'')) {
+      if (Matchchar2(p, 'U', '\'')) {
         cur = cur->next = read_unicode_char_literal(p, p + 1, ty_char32_t);
         p += cur->len;
         continue;
@@ -1289,7 +1289,7 @@ Token *tokenize_file(const char *path, Token *tok, Token **end) {
   fclose(out);
 
   // Wipe BOM markers
-  if (Startswith3(buf, (char)0xef, (char)0xbb, (char)0xbf))
+  if (Matchchar3(buf, (char)0xef, (char)0xbb, (char)0xbf))
     buf[0] = buf[1] = buf[2] = ' ';
 
   canonicalize_newline(buf);
@@ -1368,7 +1368,7 @@ static void remove_trigraphs(char *p) {
     char *q = p;
 
     while (*p) {
-      if (Startswith2(p, '?', '?')) {
+      if (Matchchar2(p, '?', '?')) {
         switch (p[2]) {
         default: {
           *q++ = *p++;
@@ -1420,7 +1420,7 @@ static void remove_backslash_newline(char *start, SlashDelta *dlt) {
     int n = 0;
 
     do {
-      if (Startswith2(p, '\\', '\n')) {
+      if (Matchchar2(p, '\\', '\n')) {
         p += 2;
         n++;
         delta_push(dlt, q - start, n);
