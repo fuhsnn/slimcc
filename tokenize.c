@@ -951,6 +951,23 @@ bool is_pp_token_int(Token *tok) {
   return convert_pp_int(p, len, NULL);
 }
 
+bool line_marker_int(Token *tok, int32_t *val) {
+  int len;
+  const char *p = filter_digit_sep(tok, &len);
+
+  for (; *p == '0'; p++)
+    len--;
+  for (int i = 0; i < len; i++)
+    if (!Isdigit(p[i]))
+      return false;
+  Node node = {.tok = tok};
+  if (convert_pp_int(p, len, &node) && node.num.val <= INT32_MAX) {
+    *val = node.num.val;
+    return true;
+  }
+  return false;
+}
+
 void convert_pp_number(Token *tok, Node *node) {
   if (tok->kind == TK_CHAR_LIT) {
     if ((uint64_t)tok->ival >> tok->ty->size * 8)
