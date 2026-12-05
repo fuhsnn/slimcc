@@ -45,6 +45,7 @@ bool opt_gnu89_inline;
 bool opt_ms_anon_struct;
 bool opt_disable_visibility;
 bool opt_fake_always_inline;
+bool opt_trigraphs;
 
 static StringArray opt_imacros;
 static StringArray opt_include;
@@ -652,6 +653,11 @@ static int parse_args(int argc, char **argv, StringArray *input_args) {
       continue;
     }
 
+    if (!strcmp(argv[i], "-trigraphs")) {
+      opt_trigraphs = true;
+      continue;
+    }
+
     if (startswith(argv[i], &arg, "-f")) {
       bool b = !startswith(arg, &arg, "no-");
 
@@ -834,6 +840,9 @@ static int parse_args(int argc, char **argv, StringArray *input_args) {
 
   if (!has_gnu_keywords_option)
     opt_gnu_keywords = !is_iso_std;
+
+  if (opt_std < STD_C23 && is_iso_std)
+    opt_trigraphs = true;
 
   if (opt_B) {
     char *as_b = format("%s/%s", opt_B, default_as);

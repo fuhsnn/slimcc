@@ -1221,6 +1221,7 @@ extern bool opt_gnu89_inline;
 extern bool opt_ms_anon_struct;
 extern bool opt_disable_visibility;
 extern bool opt_fake_always_inline;
+extern bool opt_trigraphs;
 
 extern bool opt_pie;
 extern bool opt_nopie;
