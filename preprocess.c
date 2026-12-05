@@ -62,7 +62,8 @@ static void newline_to_space(Token *tok);
 static Token *pragma_macro(Token *start);
 static void undef_macro2(Token *tok);
 
-#define Is_hash(tok) ((tok)->kind == TK_HASH && (tok)->at_bol)
+#define Ishash2(tok) ((tok)->kind == TK_HASH && (tok)->at_bol)
+#define Ishash(tok) (Ishash2(tok) && !(tok)->next->at_bol)
 
 static Token *skip_line(Token *tok) {
   if (tok->at_bol)
@@ -182,7 +183,7 @@ static Token *skip_cond_incl(Token *tok) {
   Token *last = NULL;
   int lvl = 0;
   for (; tok->kind != TK_EOF; last = tok, tok = tok->next) {
-    if (Is_hash(tok)) {
+    if (Ishash(tok)) {
       if ((equal(tok->next, "if") ||
            equal(tok->next, "ifdef") ||
            equal(tok->next, "ifndef"))) {
@@ -523,7 +524,7 @@ static void read_macro_definition2(Token **rest, Token *tok) {
   for (;; tok = tok->next) {
     if (tok->kind == TK_EOF)
       error_tok(start, "unterminated list");
-    if (Is_hash(tok) && equal(tok->next, "enddef"))
+    if (Ishash(tok) && equal(tok->next, "enddef"))
       break;
     cur = cur->next = tok;
     newline_to_space(cur);
@@ -926,7 +927,7 @@ static Token *prepare_funclike_args(Token *start) {
       error_tok(start, "unterminated list");
 
     if (!locked_macros) {
-      if (Is_hash(tok)) {
+      if (Ishash2(tok)) {
         tok = directives(&cur, tok, false);
         continue;
       }
@@ -1176,7 +1177,7 @@ static Token *include_file(Token *tok, const char *path, Token *filename_tok, In
     return t;
   }
 
-  if (Is_hash(start) &&
+  if (Ishash(start) &&
       equal(start->next, "ifndef") &&
       start->next->next->kind == TK_IDENT &&
       equal(end, "endif"))
@@ -1308,7 +1309,7 @@ void preprocess2(Token *tok, Token **cur) {
         continue;
     }
 
-    if (Is_hash(tok) && !locked_macros) {
+    if (Ishash2(tok) && !locked_macros) {
       tok = directives(cur, tok, true);
       continue;
     }
@@ -1340,6 +1341,9 @@ static Token *pass_line(Token **cur, Token *tok) {
 
 static Token *directives(Token **cur, Token *start, bool is_root) {
   Token *tok = start->next;
+
+  if (tok->at_bol)
+    return tok;
 
   if (equal(tok, "embed")) {
     Token *file_tok = tok->next;
@@ -1524,10 +1528,6 @@ static Token *directives(Token **cur, Token *start, bool is_root) {
     if (opt_cc1_asm_pp)
       return pass_line(cur, start);
   }
-
-  // `#`-only line is legal. It's called a null directive.
-  if (tok->at_bol)
-    return tok;
 
   error_tok(tok, "invalid preprocessor directive");
 }
@@ -2101,7 +2101,7 @@ static Token *preprocess3(Token *tok) {
       continue;
     }
 
-    if (Is_hash(tok) && consume(&tok, tok->next, "pragma")) {
+    if (Ishash(tok) && consume(&tok, tok->next, "pragma")) {
       if (equal(tok, "pack")) {
         tok->kind = TK_PRAGMA;
         tok->at_bol = true;
