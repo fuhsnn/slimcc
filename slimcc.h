@@ -295,6 +295,14 @@ void *grow_array(void *data, size_t sz, int32_t *cap);
 void strarray_push(StringArray *arr, const char *s);
 char *format(const char *fmt, ...) FMTCHK(1, 2);
 
+#ifdef USE_ASAN
+char *_strstr(const char *h, const char *n);
+# ifdef strstr
+#  undef strstr
+# endif
+# define strstr(...) _strstr(__VA_ARGS__)
+#endif
+
 //
 // tokenize.c
 //

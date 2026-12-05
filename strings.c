@@ -34,3 +34,29 @@ char *format(const char *fmt, ...) {
   fclose(out);
   return buf;
 }
+
+#ifdef USE_ASAN
+char *_strstr(const char *h, const char *n) {
+  int c;
+  if (!(c = *n))
+    return (char *)h;
+
+  while ((h = strchr(h, c))) {
+    const char *r = h + 1;
+    const char *p = n + 1;
+    for (;;) {
+      if (!*p)
+        return (char *)h;
+      if (!*r)
+        return NULL;
+      if (*p != *r)
+        break;
+      p++;
+      r++;
+    }
+
+    h++;
+  }
+  return NULL;
+}
+#endif
