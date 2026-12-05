@@ -1106,11 +1106,8 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
 
     // Skip block comments.
     if (Startswith2(p, '/', '*')) {
-      const char *q = p + 2;
-      for (; *q; q++)
-        if (Startswith2(q, '*', '/'))
-          break;
-      if (!*q)
+      const char *q = strstr(p + 2, "*/");
+      if (!q)
         error_at(p, "unclosed block comment");
       p = q + 2;
       has_space = true;
