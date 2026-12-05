@@ -1240,15 +1240,12 @@ static Type *declspec(Token **rest, Token *tok, VarAttr *attr, StorageClass ctx)
   }
 
   if (!ty) {
-    if (opt_std < STD_C99) {
+    if (opt_std < STD_C99)
       ty = ty_int;
-    } else if (opt_std >= STD_C23 && (attr->strg & SC_AUTO)) {
+    else if (opt_std >= STD_C23 && (attr->strg & SC_AUTO))
       ty = new_type(TY_AUTO, -1, 0);
-    } else {
-      if (tok->kind == TK_IDENT)
-        error_tok(tok, "unknown type name");
-      error_tok(tok, "implicit int only supported under -std=c89");
-    }
+    else
+      error_tok(tok, "expected a type");
   }
 
   if (ty->kind == TY_AUTO)
