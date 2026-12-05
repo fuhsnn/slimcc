@@ -21,6 +21,7 @@ static bool has_space;
 
 static bool read_ucn(const char **new_pos, const char *p, uint32_t *val, bool *invalid);
 static void canonicalize_newline(char *p);
+static void remove_trigraphs(char *p);
 static void remove_backslash_newline(char *p, SlashDelta *dlt);
 
 #define Startswith2(p, x, y) ((*(p) == x) && ((p)[1] == y))
@@ -1293,6 +1294,9 @@ Token *tokenize_file(const char *path, Token *tok, Token **end) {
 
   canonicalize_newline(buf);
 
+  if (opt_trigraphs)
+    remove_trigraphs(buf);
+
   SlashDelta dlt = {0};
   remove_backslash_newline(buf, &dlt);
 
@@ -1332,6 +1336,56 @@ static void canonicalize_newline(char *p) {
       if (*p == '\r') {
         *q++ = '\n';
         p += (p[1] == '\n') + 1;
+        continue;
+      }
+      *q++ = *p++;
+    }
+
+    *q = '\0';
+  }
+}
+
+static void remove_trigraphs(char *p) {
+  while ((p = strstr(p, "??"))) {
+  retry:
+    switch (p[2]) {
+    default:   p += 2; continue;
+    case '?':  p++; goto retry;
+    case '!':
+    case '\'':
+    case '(':
+    case ')':
+    case '-':
+    case '/':
+    case '<':
+    case '=':
+    case '>':  break;
+    }
+    break;
+  }
+
+  if (p) {
+    char *q = p;
+
+    while (*p) {
+      if (Startswith2(p, '?', '?')) {
+        switch (p[2]) {
+        default: {
+          *q++ = *p++;
+          continue;
+        }
+        case '!':  *q = '|'; break;
+        case '\'': *q = '^'; break;
+        case '(':  *q = '['; break;
+        case ')':  *q = ']'; break;
+        case '-':  *q = '~'; break;
+        case '/':  *q = '\\'; break;
+        case '<':  *q = '{'; break;
+        case '=':  *q = '#'; break;
+        case '>':  *q = '}'; break;
+        }
+        p += 3;
+        q++;
         continue;
       }
       *q++ = *p++;
