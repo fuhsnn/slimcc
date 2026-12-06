@@ -1,6 +1,25 @@
 #include "test.h"
 
+#define EMPTY_P _Pragma("")
+#define EMPTY_P2 EMPTY_P "e" _Pragma(" ")
+
+static char *ignore_empty = "a"
+#pragma
+"b"
+_Pragma("")
+"c"
+EMPTY_P
+"d"
+EMPTY_P2
+"f"
+#pragma unknown to be ignored
+"g"
+_Pragma("_unknown also ignored")
+"h"
+;
+
 int main(void) {
+  ASSERT(0, strcmp(ignore_empty, "abcdefgh"));
 
 #define CHK(_ALIGN) \
   { struct S { char c; float f; }; SASSERT((_ALIGN + 4) == sizeof(struct S)); SASSERT((_ALIGN < 4 ? _ALIGN : 4) == _Alignof(struct S)); }

@@ -55,6 +55,7 @@ static Token *preprocess3(Token *tok);
 static Macro *find_macro(Token *tok);
 static bool expand_macro(Token **rest, Token *tok, Macro *m, bool is_root);
 static void directives(Token **cur, Token **rest, Token *start, bool is_root);
+static void pragmas(Token **cur, Token *tok, Token *last);
 static Token *subst(Token *tok, MacroContext *ctx);
 static bool is_supported_attr(Token *tok);
 static const char *supported_c_attr(Token **rest, Token *tok);
@@ -1516,18 +1517,9 @@ static void directives(Token **cur, Token **rest, Token *start, bool is_root) {
 
   if (is_root) {
     if (equal(tok, "pragma")) {
-      if (consume(&tok, tok->next, "once")) {
-        char realpathbuf[PATH_MAX];
-        get_realpath(start->file->name, realpathbuf);
-
-        hashmap_put(&pragma_once, arena_strdup(&cc1_arena, realpathbuf), (void *)1);
-        chk_extra(tok);
-        return;
-      }
-      pass_line(cur, start, last);
+      pragmas(cur, tok->next, last);
       return;
     }
-
     if (opt_cc1_asm_pp) {
       pass_line(cur, start, last);
       return;
@@ -1535,6 +1527,30 @@ static void directives(Token **cur, Token **rest, Token *start, bool is_root) {
   }
 
   error_tok(tok, "invalid preprocessor directive");
+}
+
+static void pragmas(Token **cur, Token *tok, Token *last) {
+  if (tok->kind == TK_EOF)
+    return;
+
+  if (equal(tok, "once")) {
+    char realpathbuf[PATH_MAX];
+    get_realpath((tok->origin ? tok->origin : tok)->file->name, realpathbuf);
+
+    hashmap_put(&pragma_once, arena_strdup(&cc1_arena, realpathbuf), (void *)1);
+    chk_extra(tok->next);
+    return;
+  }
+
+  if (opt_E || equal(tok, "message") || equal(tok, "pack")) {
+    pass_line(cur, tok, tok);
+    finalize_tok(last->next);
+
+    tok->kind = TK_PRAGMA;
+    tok->at_bol = true;
+    tok->has_space = false;
+    tok->label_next = tok->next;
+  }
 }
 
 void define_macro_cli(const char *str) {
@@ -1670,7 +1686,7 @@ static Token *base_file_macro(Token *start) {
 
 static Token *pragma_macro(Token *start) {
   Token *tok = start->next;
-  Token *str_tok = NULL;
+  Token *stok = NULL;
 
   for (int progress = 0;;) {
     if (tok->kind == TK_EOF)
@@ -1692,7 +1708,7 @@ static Token *pragma_macro(Token *start) {
     case 1:
       if (tok->kind != TK_STR && tok->kind != TK_ASM_STR)
         error_tok(tok, "expected string literal");
-      str_tok = tok;
+      stok = tok;
       tok = tok->next;
       continue;
     case 2: {
@@ -1702,13 +1718,51 @@ static Token *pragma_macro(Token *start) {
     }
     break;
   }
-  char *buf = arena_format(&cc1_arena, "#pragma %s", str_tok->str);
 
-  Token *end;
-  Token *hash = tokenize_buf(buf, start, &end);
-  hash->at_bol = true;
-  end->next = tok;
-  return hash;
+  const char *s = NULL;
+  const char *send = &stok->loc[stok->len - 1];
+
+  if (stok->len >= 2 && *send == '\"')
+    s = memchr(stok->loc, '\"', stok->len - 1);
+  if (!s)
+    internal_error();
+  s++;
+
+  size_t len = 1;
+  for (const char *p = s; p != send;) {
+    if (*p == '\\' && (p[1] == '\\' || (p[1] == '\"' && &p[1] != send))) {
+      len++;
+      p += 2;
+      continue;
+    }
+    len++;
+    p++;
+    continue;
+  }
+
+  char *buf = arena_malloc(&cc1_arena, len);
+
+  size_t pos = 0;
+  for (const char *p = s; p != send;) {
+    if (*p == '\\' && (p[1] == '\\' || (p[1] == '\"' && &p[1] != send))) {
+      buf[pos++] = p[1];
+      p += 2;
+      continue;
+    }
+    buf[pos++] = *p;
+    p++;
+    continue;
+  }
+  buf[pos] = '\0';
+
+  Token *last;
+  Token *prg = tokenize_buf(buf, start, &last);
+
+  Token head = {.next = prg};
+  Token *cur = &head;
+  pragmas(&cur, prg, last);
+  cur->next = tok;
+  return head.next;
 }
 
 static Token *has_include_macro(Token *start) {
@@ -2067,11 +2121,20 @@ static void stash_attr(Token *tok, Token *head, Token **attr_cur) {
   *attr_cur = head;
 }
 
-static Token *free_line(Token *start, Token *tok) {
-  while (!tok->next->at_bol)
-    tok = tok->next;
+static void stash_pragma_body(Token *tok) {
+  Token *body = tok->attr_next = tok->label_next;
+  body->attr_next = NULL;
+}
+
+static Token *free_pragma(Token *tok) {
   Token *nxt = tok->next;
-  to_freelist(start, tok);
+  Token *body = tok->label_next;
+  to_freelist(tok, tok);
+
+  tok = body;
+  while (tok->next)
+    tok = tok->next;
+  to_freelist(body, tok);
   return nxt;
 }
 
@@ -2106,33 +2169,6 @@ static Token *preprocess3(Token *tok) {
       continue;
     }
 
-    if (Ishash(tok) && consume(&tok, tok->next, "pragma")) {
-      if (equal(tok, "pack")) {
-        tok->kind = TK_PRAGMA;
-        tok->at_bol = true;
-
-        Token *end = skip_paren(skip_tk(tok->next, TK_LPAREN));
-        for (Token *t = tok; t != end; t = t->next) {
-          t->attr_next = NULL;
-          cur = cur->next = t;
-        }
-        stash_attr(tok, &attr_head, &attr_cur);
-
-        to_freelist(start, start->next);
-        if (!end->at_bol) {
-          warn_tok(end, "extra token");
-          end = free_line(end, end);
-        }
-        tok = end;
-        continue;
-      }
-      if (equal(tok, "message"))
-        notice_tok(tok, "#pragma message");
-
-      tok = free_line(start, tok);
-      continue;
-    }
-
     switch (tok->kind) {
     case TK_IDENT:
       if (tok->has_ucn)
@@ -2144,6 +2180,16 @@ static Token *preprocess3(Token *tok) {
       if (tok->next->kind == TK_STR)
         join_adjacent_string_literals(tok);
       break;
+    case TK_PRAGMA:
+      if (equal(tok, "message")) {
+        notice_tok(tok, "#pragma message");
+        tok = free_pragma(tok);
+        continue;
+      }
+      stash_pragma_body(tok);
+      cur = cur->next = tok;
+      tok = tok->next;
+      continue;
     case TK_PUNCT:
     case TK_INVALID: {
       error_tok(tok, "invalid token");
