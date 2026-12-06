@@ -1009,6 +1009,20 @@ static void print_linemarker(FILE *out, Token *tok) {
   fprintf(out, "# %d \"%s\"\n", tok->display_line_no, name);
 }
 
+static void print_tok(FILE *out, Token *tok) {
+  if (tok->kind != TK_PRAGMA) {
+    fprintf(out, "%.*s", tok->len, tok->loc);
+    return;
+  }
+
+  fprintf(out, "#pragma %.*s", tok->len, tok->loc);
+  for (Token *t = tok->label_next; t; t = t->next) {
+    if (t->has_space)
+      fputc(' ', out);
+    fprintf(out, "%.*s", t->len, t->loc);
+  }
+}
+
 static void print_tokens(Token *tok, FILE *out) {
   if (opt_P) {
     tok->at_bol = false;
@@ -1017,7 +1031,7 @@ static void print_tokens(Token *tok, FILE *out) {
         fputc('\n', out);
       if (tok->has_space)
         fputc(' ', out);
-      fprintf(out, "%.*s", tok->len, tok->loc);
+      print_tok(out, tok);
     }
     fputc('\n', out);
     return;
@@ -1064,7 +1078,7 @@ static void print_tokens(Token *tok, FILE *out) {
     if (tok->has_space)
       fputc(' ', out);
 
-    fprintf(out, "%.*s", tok->len, tok->loc);
+    print_tok(out, tok);
     after_tok = true;
   }
   fputc('\n', out);
