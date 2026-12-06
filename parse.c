@@ -730,7 +730,7 @@ static Type *find_typedef(Token *tok) {
   return NULL;
 }
 
-static Token *ident_tok(Token **rest, Token *tok) {
+Token *ident_tok(Token **rest, Token *tok) {
   if (tok->kind != TK_IDENT)
     error_tok(tok, "expected an identifier");
   *rest = tok->next;

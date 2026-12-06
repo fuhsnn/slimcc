@@ -52,7 +52,7 @@ static const char *base_file_str;
 struct tm *cur_time;
 
 static Token *preprocess3(Token *tok);
-static bool has_macro(Token *tok);
+static Macro *find_macro(Token *tok);
 static bool expand_macro(Token **rest, Token *tok, Macro *m, bool is_root);
 static Token *directives(Token **cur, Token *start, bool is_root);
 static Token *subst(Token *tok, MacroContext *ctx);
@@ -353,7 +353,7 @@ static Token *read_pp_const_expr(Token *tok) {
 
   for (; tok->kind != TK_EOF; pop_macro_lock(tok)) {
     if (tok->kind == TK_IDENT && !tok->dont_expand) {
-      Macro *m = hashmap_get2(&macros, tok->loc, tok->len);
+      Macro *m = find_macro(tok);
       if (m && expand_macro(&tok, tok, m, false))
         continue;
     }
@@ -365,9 +365,8 @@ static Token *read_pp_const_expr(Token *tok) {
         tok = tok->next;
         bool has_paren = consume_tk(&tok, tok, TK_LPAREN);
 
-        to_pp_eval_int(start, has_macro(tok));
+        to_pp_eval_int(start, !!find_macro(ident_tok(&tok, tok)));
         cur = cur->next = start;
-        tok = tok->next;
         if (has_paren)
           tok = skip_tk(tok, TK_RPAREN);
         continue;
@@ -436,6 +435,10 @@ static bool has_macro(Token *tok) {
   return hashmap_get2(&macros, tok->loc, tok->len);
 }
 
+static Macro *find_macro(Token *tok) {
+  return hashmap_get2(&macros, tok->loc, tok->len);
+}
+
 static Macro *new_macro(const char *name, bool is_objlike) {
   Macro *m = arena_calloc(&pp_arena, sizeof(Macro));
   m->is_objlike = is_objlike;
@@ -483,10 +486,8 @@ static Macro *new_funclike_macro(char *name, Token **rest, Token *tok) {
 }
 
 static Macro *read_macro_name(Token **rest, Token *tok) {
-  if (tok->kind != TK_IDENT)
-    error_tok(tok, "macro name must be an identifier");
-  char *name = arena_copy_string(&pp_arena, tok->loc, tok->len);
-  tok = tok->next;
+  Token *name_tok = ident_tok(&tok, tok);
+  char *name = arena_copy_string(&pp_arena, name_tok->loc, name_tok->len);
 
   Macro *m;
   if (!tok->has_space && tok->kind == TK_LPAREN)
@@ -591,7 +592,7 @@ static Token *expand_tok(Token *tok) {
 
   for (; tok->kind != TK_EOF; pop_macro_lock(tok)) {
     if (tok->kind == TK_IDENT && !tok->dont_expand) {
-      Macro *m = hashmap_get2(&macros, tok->loc, tok->len);
+      Macro *m = find_macro(tok);
       if (m && expand_macro(&tok, tok, m, false))
         continue;
     }
@@ -841,7 +842,7 @@ static Token *subst(Token *tok, MacroContext *ctx) {
         rparen = tok;
         tok = tok->next;
       } else if (tok->kind == TK_IDENT) {
-        tail_m = hashmap_get2(&macros, tok->loc, tok->len);
+        tail_m = find_macro(tok);
         rparen = tok->next;
         tok = skip_tk(tok->next, TK_RPAREN);
       }
@@ -934,7 +935,7 @@ static Token *prepare_funclike_args(Token *start) {
     } else {
       pop_macro_lock(tok);
       if (tok->kind == TK_IDENT) {
-        Macro *m = hashmap_get2(&macros, tok->loc, tok->len);
+        Macro *m = find_macro(tok);
         if (m && m->is_locked)
           tok->dont_expand = true;
       }
@@ -1308,7 +1309,7 @@ void preprocess2(Token *tok, Token **cur) {
 
   for (; tok->kind != TK_EOF; pop_macro_lock(tok)) {
     if (tok->kind == TK_IDENT && !tok->dont_expand) {
-      Macro *m = hashmap_get2(&macros, tok->loc, tok->len);
+      Macro *m = find_macro(tok);
       if (m && expand_macro(&tok, tok, m, true))
         continue;
     }
@@ -1678,7 +1679,7 @@ static Token *pragma_macro(Token *start) {
     pop_macro_lock(tok);
 
     if (tok->kind == TK_IDENT && !tok->dont_expand) {
-      Macro *m = hashmap_get2(&macros, tok->loc, tok->len);
+      Macro *m = find_macro(tok);
       if (m && expand_macro(&tok, tok, m, false))
         continue;
     }
