@@ -6464,11 +6464,14 @@ Obj *parse(Token *tok) {
   ty_eval_int = ty_int;
 
   Obj *glb_head = globals;
+  Token *free_head = free_alloc ? tok : NULL;
 
-  Token *free_head = tok;
-  while (tok->kind != TK_EOF) {
-    if (free_alloc)
+  for (;;) {
+    if (free_head)
       free_head = free_parsed_tok(free_head, tok);
+
+    if (tok->kind == TK_EOF)
+      break;
 
     if (consume_tk(&tok, tok, TK_SEMI))
       continue;
