@@ -310,15 +310,32 @@ $testcc -E -xassembler-with-cpp - << EOF | grep -q '^.OO foo.bar OO.$'
 #define foobar OO
 P(.,foo,bar) P(foo,.,bar) P(foo,bar,.)
 EOF
-check '-x assembler-with-cpp'
+check '-x assembler-with-cpp -E'
+
+$testcc -E -xassembler-with-cpp - << EOF | grep -q '^".OO" "foo.bar" "OO."$'
+#define S2(x) #x
+#define S(x) S2(x)
+#define P(x,y,z) x##y##z
+#define foobar OO
+S(P(.,foo,bar)) S(P(foo,.,bar)) S(P(foo,bar,.))
+EOF
+check '-x assembler-with-cpp -E'
+
+$testcc -E -xassembler-with-cpp - << EOF | grep -q '^"//"$'
+#define S2(x) #x
+#define S(x) S2(x)
+#define P(x,y) x##y
+S(P(/,/))
+EOF
+check '-x assembler-with-cpp -E'
 
 echo '"a  b"  c  d "e  f  g' | $testcc -x assembler-with-cpp - -E -P | grep -q '"a  b" c d "e  f  g' &&
 echo "'a  b'  c  d 'e  f  g" | $testcc -x assembler-with-cpp - -E -P | grep -q "'a  b' c d 'e  f  g"
-check '-x assembler-with-cpp'
+check '-x assembler-with-cpp -E'
 
 echo '#"a  b"  c  d "e  f  g' | $testcc -x assembler-with-cpp - -E -P | grep -q '#"a  b" c d "e  f  g' &&
 echo "#'a  b'  c  d 'e  f  g" | $testcc -x assembler-with-cpp - -E -P | grep -q "#'a  b' c d 'e  f  g"
-check '-x assembler-with-cpp'
+check '-x assembler-with-cpp -E'
 
 # .a file
 echo 'void foo() {}' | $testcc -c -xc -o $tmp/foo.o -
