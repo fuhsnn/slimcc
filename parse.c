@@ -941,6 +941,7 @@ static void tyspec_attr(Token *tok, VarAttr *attr, TokenKind kind) {
   bool_attr(tok, kind, "always_inline", &attr->is_always_inline);
   bool_attr(tok, kind, "naked", &attr->is_naked);
   bool_attr(tok, kind, "noreturn", &attr->is_noreturn);
+  bool_attr(tok, kind, "_Noreturn", &attr->is_noreturn);
   bool_attr(tok, kind, "returns_twice", &attr->is_returns_twice);
   bool_attr(tok, kind, "used", &attr->is_used);
   cdtor_attr(tok, kind, "constructor", &attr->is_ctor, &attr->ctor_prior);
@@ -1008,6 +1009,7 @@ static void func_attr(Token *name, Token *tok, VarAttr *attr, Obj *fn) {
 
   fn->is_noreturn |= attr->is_noreturn;
   DeclAttr(bool_attr, "noreturn", &fn->is_noreturn);
+  DeclAttr(bool_attr, "_Noreturn", &fn->is_noreturn);
 
   fn->returns_twice |= attr->is_returns_twice;
   DeclAttr(bool_attr, "returns_twice", &fn->returns_twice);
