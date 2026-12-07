@@ -168,16 +168,6 @@ check inline
 echo 'static inline void fn2(); static inline void fn1() { fn2(); } static inline void fn2() { fn1(); } void foo() { fn2(); }' | $testcc -o- -S -xc - | grep -q 'fn2'
 check inline
 
-# -imacros
-cat << EOF > $tmp/foo.h
-JUNK
-#define FOO int
-FOO
-float
-EOF
-echo 'FOO main(){}' | $testcc -xc - -imacros $tmp/foo.h -o/dev/null
-check -imacros
-
 # -isystem
 mkdir -p $tmp/dir1 $tmp/dir2 $tmp/dir3
 cat << EOF > $tmp/dir1/indir.h
@@ -294,6 +284,42 @@ printf 'foo\nbar\n' | diff - $tmp/out
 check -include
 echo NULL | $testcc -Iinclude -include stdio.h -E -o- -xc - | grep -q 0
 check -include
+
+# -imacros
+cat << EOF > $tmp/foo.h
+JUNK
+#define FOO int
+FOO
+float
+EOF
+echo 'FOO main(){}' | $testcc -xc - -imacros $tmp/foo.h -o/dev/null
+check -imacros
+
+cat << EOF > $tmp/foo.h
+#pragma once
+
+#ifndef A
+# define A B
+#else
+# undef A
+# define A C
+#endif
+EOF
+echo A | $testcc -xc - -E -imacros $tmp/foo.h -imacros $tmp/foo.h | grep -q ^B$
+check '-imacros #pragma once'
+
+cat << EOF > $tmp/foo.h
+P
+
+#ifndef X
+# define X Y
+#else
+# undef X
+# define X Z
+#endif
+EOF
+echo X | $testcc -xc - -E -include $tmp/foo.h -include $tmp/foo.h -DP='_Pragma("once")' | grep -q ^Y$
+check '-include _Pragma once'
 
 # -x
 echo 'int x;' | $testcc -c -xc -o $tmp/foo.o -
