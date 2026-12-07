@@ -1164,15 +1164,19 @@ static char *read_include_filename(Token *tok, const char **dir) {
   return read_filename(NULL, tok, dir);
 }
 
-static void include_file(Token **rest, const char *path, Token *filename_tok, InclIdx idx) {
+static bool skip_include_file(const char *path) {
   char realpathbuf[PATH_MAX];
   get_realpath(path, realpathbuf);
 
   if (hashmap_get(&pragma_once, realpathbuf))
-    return;
+    return true;
 
   char *guard_name = hashmap_get(&include_guards, path);
-  if (guard_name && hashmap_get(&macros, guard_name))
+  return guard_name && hashmap_get(&macros, guard_name);
+}
+
+static void include_file(Token **rest, const char *path, Token *filename_tok, InclIdx idx) {
+  if (skip_include_file(path))
     return;
 
   Token *end = NULL;
@@ -2228,11 +2232,14 @@ static Token *preprocess3(Token *tok) {
 static void include_files_cli(StringArray *arr, Token **cur) {
   for (int i = 0; i < arr->len; i++) {
     const char *path = search_include_paths(arr->data[i], ".");
-    if (ignore_missing_dep(path, arr->data[i], NULL))
-      continue;
 
-    add_dep_file(path, false);
-    preprocess2(add_fmark(tokenize_file(path, NULL, NULL)), cur);
+    if (!ignore_missing_dep(path, arr->data[i], NULL)) {
+      if (skip_include_file(path))
+        continue;
+
+      add_dep_file(path, false);
+      preprocess2(add_fmark(tokenize_file(path, NULL, NULL)), cur);
+    }
   }
 }
 
