@@ -1135,7 +1135,7 @@ static void print_dependencies(const char *input, FILE *out) {
   if (opt_MT)
     fprintf(out, "%s:", opt_MT);
   else
-    fprintf(out, "%s:", quote_makefile(replace_extn(input, ".o")));
+    fprintf(out, "%s:", quote_makefile(replace_extn(opt_o ? opt_o : input, ".o")));
 
   for (int i = 0; i < dep_files.len; i++)
     fprintf(out, " \\\n  %s", skip_dot_slash(dep_files.data[i]));

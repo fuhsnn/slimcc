@@ -369,11 +369,17 @@ grep -q 'md3\.c' $tmp/md3.d &&
 grep -q 'out3\.h' $tmp/md3.d
 check -MD
 
-$testcc -c -o/dev/null -MD -MF $tmp/md-mf.d -I. $tmp/md2.c
+(cd $tmp; $testcc -c -MD -MF $tmp/md-mf.d -I. md2.c)
 grep -q '^md2\.o:' $tmp/md-mf.d &&
 grep -q 'md2\.c' $tmp/md-mf.d &&
 grep -q 'out2\.h' $tmp/md-mf.d
 check '-MD -MF'
+
+(cd $tmp; $testcc -c -MD -MF $tmp/md-mf.d -I. md3.c -o out.o)
+grep -q '^out\.o:' $tmp/md-mf.d &&
+grep -q 'md3\.c' $tmp/md-mf.d &&
+grep -q 'out3\.h' $tmp/md-mf.d
+check '-MD -MF -o'
 
 echo '#include "miss_h"' > $tmp/foo.c
 (cd $tmp && $testcc foo.c -include miss_i -imacros miss_m -MM -MG -MP -MF mg)
