@@ -734,25 +734,46 @@ static void newline_to_space(Token *tok) {
   }
 }
 
-// Concatenate two tokens to create a new token.
+static Token *overwrite_tok(Token *lhs, Token *tok) {
+  Token *t = lhs->alloc_next;
+  *lhs = *tok;
+  lhs->alloc_next = t;
+  return lhs;
+}
+
 static Token *paste(Token *lhs, Token *rhs) {
+  if (rhs->kind == TK_PMARK)
+    return lhs;
+
+  if (lhs->kind == TK_PMARK)
+    return overwrite_tok(lhs, rhs);
+
   char *buf = arena_format(&cc1_arena, "%.*s%.*s", lhs->len, lhs->loc, rhs->len, rhs->loc);
 
   Token *tok = tokenize_buf(buf, lhs, NULL);
   align_token(tok, lhs);
 
-  if (tok->next->kind != TK_EOF) {
+  if (tok->kind != TK_EOF) {
+    if (tok->next->kind == TK_EOF) {
+      if (tok->origin == lhs)
+        tok->origin = copy_token(lhs);
+
+      return overwrite_tok(lhs, tok);
+    }
     if (opt_cc1_asm_pp)
       return lhs->next = tok->next;
-    error_tok(lhs, "pasting forms '%s', an invalid token", buf);
   }
-  if (tok->origin == lhs)
-    tok->origin = copy_token(lhs);
 
-  Token *t = lhs->alloc_next;
-  *lhs = *tok;
-  lhs->alloc_next = t;
-  return lhs;
+  if (opt_cc1_asm_pp) {
+    if (tok->origin == lhs)
+      tok->origin = copy_token(lhs);
+
+    tok->kind = TK_INVALID;
+    tok->len = lhs->len + rhs->len;
+    tok->loc = buf;
+    return overwrite_tok(lhs, tok);
+  }
+  error_tok(lhs, "pasting forms '%s', an invalid token", buf);
 }
 
 // Replace func-like macro parameters with given arguments.
@@ -783,8 +804,8 @@ static Token *subst(Token *tok, MacroContext *ctx) {
     }
 
     if (consume_tk(&tok, tok, TK_HASH2)) {
-      if (cur->kind == TK_PMARK)
-        continue;
+      while (tok->kind == TK_HASH2)
+        tok = tok->next;
 
       if (tok->kind == TK_HASH) {
         cur = paste(cur, stringize(&tok, tok, ctx));
@@ -793,13 +814,12 @@ static Token *subst(Token *tok, MacroContext *ctx) {
 
       MacroArg *arg = find_arg(&tok, tok, ctx);
       if (arg) {
-        if (arg->tok->kind == TK_EOF)
+        Token *t = arg->tok;
+        if (t->kind == TK_EOF)
           continue;
+        cur = paste(cur, t);
 
-        if (arg->tok->kind != TK_PMARK)
-          cur = paste(cur, arg->tok);
-
-        for (Token *t = arg->tok->next; t->kind != TK_EOF; t = t->next)
+        while ((t = t->next)->kind != TK_EOF)
           cur = cur->next = copy_token(t);
         continue;
       }

@@ -12,6 +12,9 @@
 #error
 #endif
 
+#define CAT(x,y) x ## y
+//SREJ CAT(/,/)
+
 int main(void) {
 #define H(x) #x
 #define STR(x) H(x)
@@ -62,6 +65,16 @@ __LINE__;
   ASSERT(1, line23 == 2 || line23 == 3);
   ASSERT(4, line4);
   ASSERT(7, line7);
+
+  #define AB(x,y) x##y
+  ASSERT(0, strcmp("AB(c,d)", STR(AB(A,B(c,d)))));
+  ASSERT(0, strcmp("AB(c,d)", STR(AB(,AB(c,d)))));
+
+  #define ABC(x,y,z) x##y##z
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(A,B,C(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(A,,BC(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(,A,BC(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(,,ABC(d,e,f)))));
 
   printf("OK\n");
 }
