@@ -12,6 +12,9 @@
 #error
 #endif
 
+#define CAT(x,y) x ## y
+//SREJ CAT(/,/)
+
 int main(void) {
 #define H(x) #x
 #define STR(x) H(x)
