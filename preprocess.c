@@ -324,7 +324,7 @@ static Token *new_bool_int_token(bool b, Token *orig, Token *nxt) {
 static Token *new_num_token(int64_t val, Token *orig, Token *nxt) {
   if (val < 0)
     internal_error();
-  return make_token(arena_format(&cc1_arena, "%" PRIi64 "\n", val), orig, nxt);
+  return make_token(arena_format(&cc1_arena, "%" PRIi64, val), orig, nxt);
 }
 
 static char *quote_string(const char *str) {

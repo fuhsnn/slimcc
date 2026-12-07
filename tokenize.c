@@ -1115,10 +1115,14 @@ Token *tokenize(File *file, SlashDelta *delta, Token **end) {
 
     // Skip line comments.
     if (Matchchar2(p, '/', '/')) {
-      p += 2;
-      while (*p != '\n')
-        p++;
-      has_space = true;
+      const char *q = strchr(p + 2, '\n');
+      if (!q) {
+        p = strchr(p, '\0');
+        break;
+      }
+      p = q + 1;
+      at_bol = true;
+      has_space = false;
       continue;
     }
 
@@ -1297,12 +1301,6 @@ Token *tokenize_file(const char *path, Token *tok, Token **end) {
 
   if (fp != stdin)
     fclose(fp);
-
-  // Make sure that the last line is properly terminated with '\n'.
-  fflush(out);
-  if (buflen == 0 || buf[buflen - 1] != '\n')
-    fputc('\n', out);
-  fputc('\0', out);
   fclose(out);
 
   // Wipe BOM markers
