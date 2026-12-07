@@ -106,6 +106,10 @@ check -D
 echo foo | $testcc -Dfoo=bar -E -xc - | grep -q bar
 check -D
 
+# -D
+echo foo | $testcc -D'foo=bar//' -E -xc - | grep -q ^bar$
+check -D
+
 # -U
 echo foo | $testcc -Dfoo=bar -Ufoo -E -xc - | grep -q foo
 check -U
