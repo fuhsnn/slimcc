@@ -12,8 +12,11 @@
 #error
 #endif
 
+#define CAT(x,y) x ## y
+//SREJ CAT(/,/)
+
 int main(void) {
-#define H(x) #x
+#define H(...) #__VA_ARGS__
 #define STR(x) H(x)
 
 #define M1(X) H(X) H(X)
@@ -62,6 +65,21 @@ __LINE__;
   ASSERT(1, line23 == 2 || line23 == 3);
   ASSERT(4, line4);
   ASSERT(7, line7);
+
+  #define AB(x,y) x##y
+  ASSERT(0, strcmp("AB(c,d)", STR(AB(A,B(c,d)))));
+  ASSERT(0, strcmp("AB(c,d)", STR(AB(,AB(c,d)))));
+
+  #define ABC(x,y,z) x##y##z
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(A,B,C(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(A,,BC(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(,A,BC(d,e,f)))));
+  ASSERT(0, strcmp("ABC(d,e,f)", STR(ABC(,,ABC(d,e,f)))));
+
+#ifdef NOTCLANG
+  #define GNU_COMMA_DUPE_HASH2(...) x,####__VA_ARGS__
+  ASSERT(0, strcmp("x,y", STR(GNU_COMMA_DUPE_HASH2(y))));
+#endif
 
   printf("OK\n");
 }
