@@ -2466,7 +2466,10 @@ static Node *init_desg_expr(InitDesg *desg, Token *tok) {
 
 static Node *init_num_tok(Initializer *init, Node *node) {
   if (init->kind == INIT_TOK) {
-    convert_pp_number(init->tok, node);
+    if (init->tok->kind == TK_PP_NUM)
+      convert_pp_number(init->tok, node);
+    else
+      convert_char_lit(init->tok, node);
     return node;
   }
   add_type(init->expr);
@@ -3919,7 +3922,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   return eval_error(node);
 }
 
-static void chk_bitint_within_64bit(BitBuf *data, Type *ty, Token *tok) {
+void chk_bitint_within_64bit(BitBuf *data, Type *ty, Token *tok) {
   clean_bitint(data, ty);
 
   int64_t cnt = bitint_buffer_size(ty) / 8;
@@ -5940,32 +5943,16 @@ static Node *primary(Token **rest, Token *tok) {
     return node;
   }
 
-  if (tok->kind == TK_PP_NUM || tok->kind == TK_CHAR_LIT) {
+  if (tok->kind == TK_PP_NUM) {
     Node *node = new_node(ND_NUM, tok);
     convert_pp_number(tok, node);
     *rest = tok->next;
     return node;
   }
 
-  if (tok->kind == TK_PP_NUM_PPEV || tok->kind == TK_CHAR_LIT_PPEV) {
-    tok->kind--;
+  if (tok->kind == TK_CHAR_LIT) {
     Node *node = new_node(ND_NUM, tok);
-    convert_pp_number(tok, node);
-    *rest = tok->next;
-
-    if (is_integer(node->ty))
-      node->ty = node->ty->is_unsigned ? ty_uintmax_t : ty_intmax_t;
-    else if (node->ty->kind == TY_BITINT)
-      int_or_trunc_bitint(&node, true);
-    else
-      error_tok(tok, "non-integer numeric literal in preprocessor expression");
-    return node;
-  }
-
-  if (tok->kind == TK_INTMAX_NUM) {
-    Node *node = new_node(ND_NUM, tok);
-    node->num.val = tok->ival;
-    node->ty = ty_intmax_t;
+    convert_char_lit(tok, node);
     *rest = tok->next;
     return node;
   }
@@ -6462,7 +6449,7 @@ static Token *free_parsed_tok(Token *tok, Token *end) {
 }
 
 Obj *parse(Token *tok) {
-  ty_eval_int = ty_int;
+  ty_base_int = ty_int;
 
   Obj *glb_head = globals;
   Token *free_head = free_alloc ? tok : NULL;
