@@ -837,9 +837,21 @@ static bool convert_pp_bitint(const char *begin, const char *end, Node *node, in
     (&data->as32)[cnt32] = 0;
   }
 
+  Type *ty = new_bitint(bit_width, node->tok);
+  ty->is_unsigned = is_unsigned;
+
+  if (ty_base_int == ty_intmax_t) {
+    chk_bitint_within_64bit(data, ty, node->tok);
+
+    node->num.val = (&data->as64)[0];
+    node->ty = is_unsigned ? ty_uintmax_t : ty_intmax_t;
+
+    free(data);
+    return true;
+  }
+
   node->num.bitint_data = data;
-  node->ty = new_bitint(bit_width, node->tok);
-  node->ty->is_unsigned = is_unsigned;
+  node->ty = ty;
   return true;
 }
 
@@ -864,7 +876,13 @@ static bool convert_pp_int(const char *loc, int len, Node *node) {
   }
 
   const char *digit_begin = p;
+
+  int prv_e = errno;
+  errno = 0;
   uint64_t val = strtoull(p, (char **)&p, base);
+  int err = errno;
+  errno = prv_e;
+
   const char *digit_end = p;
 
   bool u = false;
@@ -893,27 +911,44 @@ static bool convert_pp_int(const char *loc, int len, Node *node) {
     return true;
   if (wb)
     return convert_pp_bitint(digit_begin, digit_end, node, base, u);
+  if (err)
+    error_tok(node->tok, "invalid integer literal");
 
   Type *ty;
-  Type *max_ty = (base == 10) ? ty_ullong : ty_ulong;
-  if (ll && u)
-    ty = ty_ullong;
-  else if (l && u)
-    ty = ty_ulong;
-  else if (u)
-    ty = (val > UINT32_MAX) ? ty_ulong : ty_uint;
-  else if (ll)
-    ty = (val > INT64_MAX) ? ty_ullong : ty_llong;
-  else if (l)
-    ty = (val > INT64_MAX) ? max_ty : ty_long;
-  else if (val > INT64_MAX)
-    ty = max_ty;
-  else if (val > UINT32_MAX)
-    ty = ty_long;
-  else if (val > INT32_MAX)
-    ty = (base == 10) ? ty_long : ty_uint;
-  else
-    ty = ty_int;
+  if (ty_base_int == ty_intmax_t) {
+    if (u) {
+      ty = ty_uintmax_t;
+    } else {
+      if (base == 10) {
+        if (val > INT64_MAX)
+          error_tok(node->tok, "integer literal too large");
+
+        ty = ty_intmax_t;
+      } else {
+        ty = (val > INT64_MAX) ? ty_uintmax_t : ty_intmax_t;
+      }
+    }
+  } else {
+    if (u) {
+      ty = ll ? ty_ullong : (l || val > UINT32_MAX) ? ty_ulong : ty_uint;
+    } else {
+      if (base == 10) {
+        if (val > INT64_MAX)
+          error_tok(node->tok, "integer literal too large");
+
+        ty = ll ? ty_llong : (l || val > INT32_MAX) ? ty_long : ty_int;
+      } else {
+        if (val > INT64_MAX)
+          ty = ll ? ty_ullong : ty_ulong;
+        else if (ll)
+          ty = ty_llong;
+        else if (l || val > UINT32_MAX)
+          ty = ty_long;
+        else
+          ty = (val > INT32_MAX) ? ty_uint : ty_int;
+      }
+    }
+  }
 
   node->num.val = val;
   node->ty = ty;
@@ -968,15 +1003,17 @@ bool line_marker_int(Token *tok, int32_t *val) {
   return false;
 }
 
-void convert_pp_number(Token *tok, Node *node) {
-  if (tok->kind == TK_CHAR_LIT) {
-    if ((uint64_t)tok->ival >> tok->ty->size * 8)
-      error_tok(tok, "character too large for literal type");
-    node->num.val = eval_sign_extend(tok->ty, tok->ival);
+void convert_char_lit(Token *tok, Node *node) {
+  if (ty_base_int == ty_intmax_t)
+    node->ty = tok->ty->is_unsigned ? ty_uintmax_t : ty_intmax_t;
+  else
     node->ty = tok->ty;
-    return;
-  }
 
+  node->num.val = eval_sign_extend(node->ty, tok->ival);
+  return;
+}
+
+void convert_pp_number(Token *tok, Node *node) {
   int len;
   const char *p = filter_digit_sep(tok, &len);
 

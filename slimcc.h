@@ -313,16 +313,13 @@ typedef enum {
   TK_STR,     // String literals
   TK_ASM_STR,
   TK_CHAR_LIT, // Character literals
-  TK_CHAR_LIT_PPEV = TK_CHAR_LIT + 1,
-  TK_PP_NUM, // Preprocessing numbers
-  TK_PP_NUM_PPEV = TK_PP_NUM + 1,
-  TK_INTMAX_NUM,
-  TK_FMARK,  // Filemarkers for -E
-  TK_PMARK,  // Placermarkers
-  TK_ATTR,   // GNU attribute
-  TK_BATTR,  // C23 attribute
-  TK_PRAGMA, // #pragma's
-  TK_EOF,    // End-of-file markers
+  TK_PP_NUM,   // Preprocessing numbers
+  TK_FMARK,    // Filemarkers for -E
+  TK_PMARK,    // Placermarkers
+  TK_ATTR,     // GNU attribute
+  TK_BATTR,    // C23 attribute
+  TK_PRAGMA,   // #pragma's
+  TK_EOF,      // End-of-file markers
   TK_INVALID,
 
   // Punctuators
@@ -506,6 +503,7 @@ int add_display_file(const char *path);
 void tokenize_string_literal(Token *tok, Type *basety);
 Token *tokenize(File *file, SlashDelta *delta, Token **end);
 void convert_pp_number(Token *tok, Node *node);
+void convert_char_lit(Token *tok, Node *node);
 bool is_pp_token_int(Token *tok);
 bool line_marker_int(Token *tok, int32_t *val);
 TokenKind ident_keyword(Token *tok);
@@ -879,6 +877,7 @@ bool is_const_expr(Node *node, int64_t *val);
 bool is_const_expr_strict(Node *node, int64_t *val);
 bool is_const_fp(Node *node, FPVal *fval);
 bool is_const_zero_bitint(Node *node);
+void chk_bitint_within_64bit(BitBuf *data, Type *ty, Token *tok);
 Obj *eval_var_opt(Node *node, int *ofs, bool let_array, bool let_atomic);
 bool equal_tok(Token *a, Token *b);
 Obj *get_symbol_var(const char *);
@@ -1064,7 +1063,7 @@ extern Type *ty_ptrdiff_t;
 
 extern Type *ty_intmax_t;
 extern Type *ty_uintmax_t;
-extern Type *ty_eval_int;
+extern Type *ty_base_int;
 
 extern Type *ty_char16_t;
 extern Type *ty_char32_t;

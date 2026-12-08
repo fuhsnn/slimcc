@@ -27,6 +27,22 @@
 #if 1 //SREJ + 1.f
 #endif
 
+#if 0x80000000 << 1 == 0
+#error
+#else
+SASSERT(0x80000000 << 1 == 0);
+#endif
+
+#if ~0x80000000 > 0
+#error
+#else
+SASSERT(~0x80000000 > 0);
+#endif
+
+#if ~0x80000000U < 0
+#error
+#endif
+
 extern int extarr[55];
 int garr[11];
 static int sgarr[33];

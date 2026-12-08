@@ -27,7 +27,7 @@ Type *ty_ptrdiff_t;
 
 Type *ty_intmax_t;
 Type *ty_uintmax_t;
-Type *ty_eval_int;
+Type *ty_base_int;
 
 Type *ty_char16_t;
 Type *ty_char32_t;
@@ -853,7 +853,7 @@ void _add_type(Node *node) {
 
   switch (node->kind) {
   case ND_NUM: {
-    node->ty = ty_eval_int;
+    node->ty = ty_base_int;
     return;
   }
   case ND_ADD:
@@ -903,7 +903,7 @@ void _add_type(Node *node) {
   case ND_LE:
   case ND_GT:
   case ND_GE:
-    node->ty = ty_eval_int;
+    node->ty = ty_base_int;
     ptr_convert(&node->m.lhs);
     ptr_convert(&node->m.rhs);
     if ((is_ptr(node->m.lhs->ty) && is_ptr(node->m.rhs->ty)) ||
@@ -914,13 +914,13 @@ void _add_type(Node *node) {
     return;
   case ND_NOT:
     add_type(node->m.lhs);
-    node->ty = ty_eval_int;
+    node->ty = ty_base_int;
     return;
   case ND_LOGOR:
   case ND_LOGAND:
     add_type(node->m.lhs);
     add_type(node->m.rhs);
-    node->ty = ty_eval_int;
+    node->ty = ty_base_int;
     return;
   case ND_BITNOT:
     add_int_type(node->m.lhs);
