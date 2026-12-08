@@ -337,8 +337,9 @@ static char *quote_string(const char *str) {
 }
 
 static Token *to_pp_eval_int(Token *tok, int64_t val) {
-  tok->kind = TK_INTMAX_NUM;
+  tok->kind = TK_CHAR_LIT;
   tok->ival = val;
+  tok->ty = ty_intmax_t;
   return tok;
 }
 
@@ -369,9 +370,10 @@ static Token *read_pp_const_expr(Token *tok) {
       }
       to_pp_eval_int(tok, equal(tok, "true") && opt_std >= STD_C23);
       break;
-    case TK_PP_NUM:     tok->kind = TK_PP_NUM_PPEV; break;
-    case TK_CHAR_LIT:   tok->kind = TK_CHAR_LIT_PPEV; break;
-    case TK_INTMAX_NUM: break;
+    case TK_PP_NUM:
+    case TK_CHAR_LIT: {
+      break;
+    }
     default:
       if (tok->kind >= TK_PUNCT && tok->kind < TK_PUNCT_END)
         break;
@@ -2244,7 +2246,7 @@ static void include_files_cli(StringArray *arr, Token **cur) {
 }
 
 Token *preprocess(const char *file, StringArray *incls, StringArray *imacros) {
-  ty_eval_int = ty_intmax_t;
+  ty_base_int = ty_intmax_t;
 
   base_file = file;
   add_dep_file(file, false);
