@@ -462,13 +462,16 @@ static void chk_delimit_end(const char **p, bool *invalid) {
 }
 
 static bool read_ucn(const char **new_pos, const char *p, uint32_t *val, bool *invalid) {
-  if (!Casecmp(*p, 'u'))
+  int len;
+  if (*p == 'u')
+    len = 4;
+  else if (*p == 'U')
+    len = 8;
+  else
     return false;
 
-  int len = (*p == 'u') ? 4 : 8;
-
   bool has_brace = p[1] == '{';
-  p += 1 + has_brace;
+  p += has_brace + 1;
 
   const char *end = p + len;
   uint64_t c = 0;
@@ -1092,24 +1095,22 @@ void convert_ucn_ident(Token *tok) {
   char *q = buf;
 
   while (p != end) {
-    if (p > end)
-      error_tok(tok, "invalid token");
-
     if (*p != '\\') {
       *q++ = *p++;
       continue;
     }
     bool invalid = false;
     uint32_t c;
-    if (read_ucn(&p, p + 1, &c, &invalid) && !invalid) {
-      if (c <= 0x7F)
-        break;
-      if (q == buf ? is_ident1(c) : is_ident2(c)) {
-        q += encode_utf8(q, c);
-        continue;
-      }
+    if (read_ucn(&p, p + 1, &c, &invalid) &&
+        !invalid &&
+        c > 0x7F &&
+        (q == buf ? is_ident1(c) : is_ident2(c))) {
+      q += encode_utf8(q, c);
+      continue;
     }
+    error_tok(tok, "invalid UCN token");
   }
+
   Token *orig = tok->origin;
   if (!orig) {
     orig = malloc(sizeof(Token));
