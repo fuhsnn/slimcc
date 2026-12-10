@@ -104,11 +104,6 @@ int main(void) {
   SASSERT((long)(0U - 1) == 0xFFFFFFFFU);
   SASSERT((long)(25989 * 2972383464U) == 4287027336);
 
-  static_assert(INT32_MIN / -1 == INT32_MIN);
-  static_assert(INT64_MIN / -1 == INT64_MIN);
-  static_assert(INT32_MIN % -1 == 0);
-  static_assert(INT64_MIN % -1 == 0);
-
   SASSERT(13835058055282163712.0  == (double)13835058055282163712ULL);
   SASSERT(13835058055282163712.0f == (float) 13835058055282163712ULL);
   SASSERT(13835058055282163712ULL == (unsigned long long) 13835058055282163712.0f);
@@ -170,6 +165,17 @@ int main(void) {
 
     static const int i2 = 0&&x;
     CHK_NON_CONST(i2);
+  }
+  {
+    #define CHK_NON_CONST_EVAL(...) \
+      SASSERT(__VA_ARGS__); \
+      CHK_NON_CONST(__VA_ARGS__)
+
+    CHK_NON_CONST_EVAL(INT32_MIN / -1 == INT32_MIN);
+    SASSERT((int64_t)INT32_MIN / -1 == -(int64_t)INT32_MIN);
+    CHK_NON_CONST_EVAL(INT64_MIN / -1 == INT64_MIN);
+    CHK_NON_CONST_EVAL(INT32_MIN % -1 == 0);
+    CHK_NON_CONST_EVAL(INT64_MIN % -1 == 0);
   }
   {
     ASSERT(1, ({ const int i = 0; _Generic((1?(void *)i:(int*)0), void*:0, int*:1);}));
