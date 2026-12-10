@@ -736,17 +736,20 @@ static void newline_to_space(Token *tok) {
   }
 }
 
-// Concatenate two tokens to create a new token.
+static Token *overwrite_tok(Token *lhs, Token *tok) {
+  Token *t = lhs->alloc_next;
+  *lhs = *tok;
+  lhs->alloc_next = t;
+  return lhs;
+}
+
 static Token *paste(Token *lhs, Token *rhs) {
   if (rhs->kind == TK_PMARK)
     return lhs;
 
-  if (lhs->kind == TK_PMARK) {
-    Token *t = lhs->alloc_next;
-    *lhs = *rhs;
-    lhs->alloc_next = t;
-    return lhs;
-  }
+  if (lhs->kind == TK_PMARK)
+    return overwrite_tok(lhs, rhs);
+
   char *buf = arena_format(&cc1_arena, "%.*s%.*s", lhs->len, lhs->loc, rhs->len, rhs->loc);
 
   Token *tok = tokenize_buf(buf, lhs, NULL);
@@ -757,13 +760,20 @@ static Token *paste(Token *lhs, Token *rhs) {
       if (tok->origin == lhs)
         tok->origin = copy_token(lhs);
 
-      Token *t = lhs->alloc_next;
-      *lhs = *tok;
-      lhs->alloc_next = t;
-      return lhs;
+      return overwrite_tok(lhs, tok);
     }
     if (opt_cc1_asm_pp)
       return lhs->next = tok->next;
+  }
+
+  if (opt_cc1_asm_pp) {
+    if (tok->origin == lhs)
+      tok->origin = copy_token(lhs);
+
+    tok->kind = TK_INVALID;
+    tok->len = lhs->len + rhs->len;
+    tok->loc = buf;
+    return overwrite_tok(lhs, tok);
   }
   error_tok(lhs, "pasting forms '%s', an invalid token", buf);
 }
