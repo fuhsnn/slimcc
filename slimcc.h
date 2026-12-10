@@ -1063,7 +1063,6 @@ extern Type *ty_ptrdiff_t;
 
 extern Type *ty_intmax_t;
 extern Type *ty_uintmax_t;
-extern Type *ty_base_int;
 
 extern Type *ty_char16_t;
 extern Type *ty_char32_t;
@@ -1071,6 +1070,9 @@ extern Type *ty_wchar_t;
 
 extern Type *enum_ty[8];
 extern EnumType ety_of_int;
+
+extern Type *ty_ptr_diff_op;
+extern Type *ty_base_int;
 
 bool is_pow_of_two(uint64_t val);
 bool is_integer(Type *ty);

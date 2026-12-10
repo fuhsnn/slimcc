@@ -3716,7 +3716,19 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
 
   switch (node->kind) {
   case ND_ADD: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) + eval2(rhs, ctx));
-  case ND_SUB: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) - eval(rhs));
+  case ND_SUB: {
+    if (!eval_strict && lhs->ty == ty_ptr_diff_op) {
+      int64_t lofs;
+      EvalContext lctx = {.kind = EV_LABEL};
+      if (eval_ctx(lhs, &lctx, &lofs) && lctx.var) {
+        int64_t rofs;
+        EvalContext rctx = {.kind = EV_LABEL};
+        if (eval_ctx(rhs, &rctx, &rofs) && lctx.var == rctx.var)
+          return lofs - rofs;
+      }
+    }
+    return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) - eval(rhs));
+  }
   case ND_MUL: return eval_sign_extend(ty, (uint64_t)eval(lhs) * eval(rhs));
   case ND_DIV: {
     int64_t lval = eval(lhs);
@@ -4904,8 +4916,8 @@ static Node *new_sub(Node *lhs, Node *rhs, Token *tok) {
 
   if (lhs->ty->base && rhs->ty->base && is_compatible(lhs->ty->base, rhs->ty->base)) {
     Node *sz = new_cast(ptr_base_size(lhs->ty, tok), ty_ptrdiff_t);
-    lhs = new_cast(lhs, ty_ptrdiff_t);
-    rhs = new_cast(rhs, ty_ptrdiff_t);
+    lhs = new_cast(lhs, ty_ptr_diff_op);
+    rhs = new_cast(rhs, ty_ptr_diff_op);
     return new_binary(ND_DIV, new_binary(ND_SUB, lhs, rhs, tok), sz, tok);
   }
 
