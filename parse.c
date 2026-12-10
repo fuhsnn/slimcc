@@ -3719,6 +3719,24 @@ static int64_t eval_cmp(Node *node) {
   internal_error();
 }
 
+static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t *rofs) {
+  EvalContext lctx = {.kind = EV_LABEL};
+  if (!(eval_ctx(node->m.lhs, &lctx, lofs) && lctx.var))
+    return false;
+
+  EvalContext rctx = {.kind = EV_LABEL};
+  if (!(eval_ctx(node->m.rhs, &rctx, rofs) && rctx.var))
+    return false;
+
+  if (!lctx.var->is_definition || !rctx.var->is_definition)
+    return false;
+  if (lctx.var->is_weak || rctx.var->is_weak)
+    return false;
+
+  *same = lctx.var == rctx.var;
+  return true;
+}
+
 static int64_t eval(Node *node) {
   return eval2(node, &(EvalContext){.kind = EV_CONST});
 }
@@ -3733,7 +3751,15 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
 
   switch (node->kind) {
   case ND_ADD: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) + eval2(rhs, ctx));
-  case ND_SUB: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) - eval(rhs));
+  case ND_SUB: {
+    if (!eval_strict && lhs->ty == ty_ptrdiff_t && rhs->ty == ty_ptrdiff_t) {
+      bool same;
+      int64_t lofs, rofs;
+      if (eval_static_adr_pair(node, &same, &lofs, &rofs))
+        return same ? lofs - rofs : eval_error(node);
+    }
+    return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) - eval(rhs));
+  }
   case ND_MUL: return eval_sign_extend(ty, (uint64_t)eval(lhs) * eval(rhs));
   case ND_DIV: {
     int64_t lval = eval(lhs);
@@ -3789,6 +3815,12 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   }
   case ND_EQ:
   case ND_NE:
+    if (!eval_strict && lhs->ty->kind == TY_PTR) {
+      bool same;
+      int64_t lofs, rofs;
+      if (eval_static_adr_pair(node, &same, &lofs, &rofs))
+        return (same && lofs == rofs) ^ (node->kind == ND_NE);
+    }
   case ND_LT:
   case ND_LE:
   case ND_GT:
