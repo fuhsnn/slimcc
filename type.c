@@ -27,11 +27,13 @@ Type *ty_ptrdiff_t;
 
 Type *ty_intmax_t;
 Type *ty_uintmax_t;
-Type *ty_base_int;
 
 Type *ty_char16_t;
 Type *ty_char32_t;
 Type *ty_wchar_t;
+
+Type *ty_base_int;
+Type *ty_ptr_diff_op;
 
 Type *enum_ty[8];
 EnumType ety_of_int;
@@ -68,13 +70,13 @@ void init_ty_lp64(void) {
 
   ty_size_t = ty_ulong;
   ty_ptrdiff_t = ty_long;
-  ty_wchar_t = ty_int;
 
   ty_intmax_t = ty_long;
   ty_uintmax_t = ty_ulong;
 
   ty_char16_t = ty_ushort;
   ty_char32_t = ty_uint;
+  ty_wchar_t = ty_int;
 
   enum_ty[ETY_I8] = ty_char;
   enum_ty[ETY_U8] = ty_uchar;
@@ -86,6 +88,8 @@ void init_ty_lp64(void) {
   enum_ty[ETY_U64] = ty_ulong;
 
   ety_of_int = ETY_I32;
+
+  ty_ptr_diff_op = copy_type(ty_ptrdiff_t);
 }
 
 Type *new_type(TypeKind kind, int64_t size, int32_t align) {
