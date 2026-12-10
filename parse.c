@@ -3793,8 +3793,8 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   case ND_COND: {
     bool cond = eval(node->ctrl.cond);
     if (eval_strict) {
-      int64_t lval = eval2(node->ctrl.then, ctx);
-      int64_t rval = eval2(node->ctrl.els, ctx);
+      int64_t lval = eval(node->ctrl.then);
+      int64_t rval = eval(node->ctrl.els);
       return cond ? lval : rval;
     }
     return cond ? eval2(node->ctrl.then, ctx) : eval2(node->ctrl.els, ctx);
@@ -3902,13 +3902,14 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     if (node->kind == ND_MEMBER && (!ctx->deref_cnt || is_agg))
       return eval2(lhs, ctx) + node->m.member->offset;
 
-    if (node->kind == ND_VAR && (!ctx->deref_cnt && is_agg)) {
-      ctx->var = node->m.var;
-      return 0;
+    if (!ctx->var) {
+      if (node->kind == ND_VAR && (!ctx->deref_cnt && is_agg)) {
+        ctx->var = node->m.var;
+        return 0;
+      }
+      if ((ctx->vspec & EV_CONSTEXPR) && is_constexpr_complit(node, &ctx->var))
+        return 0;
     }
-
-    if ((ctx->vspec & EV_CONSTEXPR) && is_constexpr_complit(node, &ctx->var))
-      return 0;
   }
 
   if (ctx->kind == EV_LABEL) {

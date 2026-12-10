@@ -1,6 +1,5 @@
 #include "test.h"
 
-
 static constexpr float f = 11.0;
 constexpr long double ld = 22.0;
 
@@ -138,6 +137,16 @@ int main() {
   }
   //SREJ { constexpr struct INCMPL s = {}; }
   //SREJ { static constexpr struct INCMPL s = {}; }
+
+  {
+    struct S {int i;};
+    constexpr struct S x = {3};
+    constexpr struct S y = {7};
+    ASSERT(7, ({ char arr[(0?x:y).i]; sizeof(arr); }) );
+    ASSERT(3, ({ char arr[(0?y:x).i]; sizeof(arr); }) );
+    ASSERT(3, ({ char arr[(1?x:y).i]; sizeof(arr); }) );
+    ASSERT(7, ({ char arr[(1?y:x).i]; sizeof(arr); }) );
+  }
 
   printf("OK\n");
   return 0;
