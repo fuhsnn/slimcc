@@ -3737,8 +3737,8 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
       return eval_error2(rhs, "division by zero during constant evaluation");
     if (ty->is_unsigned)
       return (uint64_t)lval / rval;
-    if ((lval == INT64_MIN || lval == INT32_MIN) && rval == -1)
-      return lval;
+    if (rval == -1 && (lval == INT64_MIN || (lval == INT32_MIN && ty->size == 4)))
+      return eval_strict ? eval_error(node) : lval;
     return lval / rval;
   }
   case ND_REM: {
@@ -3748,8 +3748,8 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
       return eval_error2(rhs, "remainder by zero during constant evaluation");
     if (ty->is_unsigned)
       return (uint64_t)lval % rval;
-    if (lval == INT64_MIN && rval == -1)
-      return 0;
+    if (rval == -1 && (lval == INT64_MIN || (lval == INT32_MIN && ty->size == 4)))
+      return eval_strict ? eval_error(node) : 0;
     return lval % rval;
   }
   case ND_POS:    return eval(lhs);
