@@ -651,8 +651,16 @@ Node *assign_cast(Type *to_ty, Node *expr) {
   }
   ptr_convert(&expr);
 
-  if (is_ptr(to_ty) && is_ptr(expr->ty))
-    return expr;
+  if (is_ptr(to_ty)) {
+    if (is_ptr(expr->ty))
+      return expr;
+
+    if (is_integer(expr->ty)) {
+      int64_t val;
+      if (!is_const_expr(expr, &val) || val != 0)
+        error_tok(expr->tok, "invalid assignment");
+    }
+  }
   return new_cast(expr, to_ty);
 }
 
