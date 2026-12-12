@@ -7,22 +7,23 @@
 #if defined(__has_include)
 #if __has_include(<fenv.h>)
 #include <fenv.h>
-#define FLT_ROUNDS                         \
-  ({                                       \
-    int val = -1;                          \
-    switch (fegetround()) {                \
-      case FE_TOWARDZERO: val = 0; break;  \
-      case FE_TONEAREST: val = 1; break;   \
-      case FE_UPWARD: val = 2; break;      \
-      case FE_DOWNWARD: val = 3; break;    \
-    };                                     \
-    val;                                   \
+#define FLT_ROUNDS                      \
+  ({                                    \
+    int val;                            \
+    switch (fegetround()) {             \
+    default:            val = -1;       \
+    case FE_TOWARDZERO: val = 0; break; \
+    case FE_TONEAREST:  val = 1; break; \
+    case FE_UPWARD:     val = 2; break; \
+    case FE_DOWNWARD:   val = 3; break; \
+    };                                  \
+    val;                                \
   })
 #endif
 #endif
 
-#ifndef FLT_ROUND
-#define FLT_ROUND 1
+#ifndef FLT_ROUNDS
+#define FLT_ROUNDS 1
 #endif
 
 #define FLT_DIG 6
