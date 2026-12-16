@@ -74,6 +74,7 @@ struct Initializer {
   } kind;
 
   bool is_root;
+  bool has_brace;
   bool has_copy;
 
   ANON_UNION_START
@@ -188,6 +189,7 @@ static bool *eval_recover;
 static bool eval_strict;
 
 static EvalScope eval_scope;
+static bool init_is_overlap;
 
 static bool is_type_kw(TokenKind kind);
 static bool is_typename(Token *tok);
@@ -2337,6 +2339,8 @@ static bool is_num_seq(Token **rest, Token *tok, int32_t *val) {
 
 static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr) {
   bool has_brace = !expr && consume_tk(&tok, tok, TK_LCURLY);
+  init->has_brace |= has_brace;
+
   if (has_brace && consume_tk(rest, tok, TK_RCURLY)) {
     if (init->kind == INIT_FLEX)
       init->ty = array_of(init->ty->base, 0);
@@ -2506,6 +2510,11 @@ static Node *init_num_tok(Initializer *init, Node *node) {
 }
 
 static void create_lvar_init(Node **cur, Initializer *init, InitDesg *desg, Token *tok) {
+  if (init->has_brace && init_is_overlap) {
+    if (init->ty->size > 0)
+      (*cur) = (*cur)->next = new_unary(ND_MEMZERO, init_desg_expr(desg, tok), tok);
+  }
+
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
@@ -2514,7 +2523,11 @@ static void create_lvar_init(Node **cur, Initializer *init, InitDesg *desg, Toke
   }
   case INIT_OVERLAP: {
     create_lvar_init(cur, init->ovl.expr, desg, tok);
+
+    bool prv = init_is_overlap;
+    init_is_overlap = true;
     create_lvar_init(cur, init->ovl.list, desg, tok);
+    init_is_overlap = prv;
     return;
   }
   case INIT_TOK:
@@ -2688,6 +2701,11 @@ static long_double_t read_double_buf(char *buf, Type *ty) {
 }
 
 static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset) {
+  if (init->has_brace && init_is_overlap) {
+    if (init->ty->size > 0)
+      memset(buf + offset, 0, init->ty->size);
+  }
+
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
@@ -2700,7 +2718,11 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
     if (start != *cur)
       error_tok(init->ovl.expr->expr->tok,
                 "overriding expression with relocation unsupported");
+
+    bool prv = init_is_overlap;
+    init_is_overlap = true;
     write_gvar_data(cur, init->ovl.list, buf, offset);
+    init_is_overlap = prv;
     return;
   }
   case INIT_TOK:
