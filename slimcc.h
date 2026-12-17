@@ -597,7 +597,7 @@ struct Obj {
 
 struct Relocation {
   Relocation *next;
-  int offset;
+  int64_t offset;
   Node *label;
   Obj *var;
   int64_t addend;
@@ -878,7 +878,7 @@ bool is_const_expr_strict(Node *node, int64_t *val);
 bool is_const_fp(Node *node, FPVal *fval);
 bool is_const_zero_bitint(Node *node);
 void chk_bitint_within_64bit(BitBuf *data, Type *ty, Token *tok);
-Obj *eval_var_opt(Node *node, int *ofs, bool let_array, bool let_atomic);
+Obj *eval_var_opt(Node *node, int64_t *ofs, bool let_array, bool let_atomic);
 bool equal_tok(Token *a, Token *b);
 Obj *get_symbol_var(const char *);
 Type *vla_cond_result_len(Type *ty1, Type *ty2, Type *base, Node **cond, Obj **cond_var);

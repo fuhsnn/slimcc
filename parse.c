@@ -202,7 +202,6 @@ static void initializer3(Token **rest, Token *tok, Initializer *init, Node *expr
 static Node *lvar_initializer(Token **rest, Token *tok, Obj *var, bool try_promote);
 static void gvar_initializer(Token **rest, Token *tok, Obj *var);
 static void gvar_initializer2(Initializer *init, Obj *var);
-static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset);
 static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *var);
 static Node *constexpr_lvar_init(Obj *init_var, Obj *var, Token *tok);
 static Node *compound_stmt(Token **rest, Token *tok, NodeKind kind);
@@ -212,7 +211,7 @@ static Node *expression(Token **rest, Token *tok);
 static int64_t align_expr(Token **rest, Token *tok);
 static int64_t eval(Node *node);
 static int64_t eval2(Node *node, EvalContext *ctx);
-static Obj *eval_var(Node *node, int *ofs, bool let_volatile);
+static Obj *eval_var(Node *node, int64_t *ofs, bool let_volatile);
 static bool is_static_const_var(Obj *var);
 static Node *assign(Token **rest, Token *tok);
 static int64_t eval_fp_int_cast(Node *node);
@@ -2653,7 +2652,7 @@ static long_double_t read_double_buf(char *buf, Type *ty) {
   internal_error();
 }
 
-static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int offset) {
+static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int64_t ofs) {
   switch (init->kind) {
   case INIT_NONE:
   case INIT_FLEX:
@@ -2670,7 +2669,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
 
     // Direct initialization with a const variable
     if (init->kind == INIT_EXPR) {
-      int sofs;
+      int64_t sofs;
       Obj *var = NULL;
       if (is_compatible(init->ty, init->expr->ty))
         var = eval_var(init->expr, &sofs, false);
@@ -2686,7 +2685,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
           if (srel && srel->offset == pos + sofs) {
             Relocation *rel = arena_calloc(fnctx ? &ast_arena : &cc1_arena,
                                            sizeof(Relocation));
-            rel->offset = pos + offset;
+            rel->offset = pos + ofs;
             rel->label = srel->label;
             rel->var = srel->var;
             rel->addend = srel->addend;
@@ -2694,7 +2693,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
             srel = srel->next;
             pos += 8;
           } else {
-            buf[pos + offset] = data[pos + sofs];
+            buf[pos + ofs] = data[pos + sofs];
             pos++;
           }
         }
@@ -2708,28 +2707,28 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
       int64_t val = eval2(node, &ctx);
       if (ctx.label || ctx.var) {
         Relocation *rel = arena_calloc(fnctx ? &ast_arena : &cc1_arena, sizeof(Relocation));
-        rel->offset = offset;
+        rel->offset = ofs;
         rel->label = ctx.label;
         rel->var = ctx.var;
         rel->addend = val;
         (*cur) = (*cur)->next = rel;
         return;
       }
-      memcpy(buf + offset, &val, init->ty->size);
+      memcpy(buf + ofs, &val, init->ty->size);
       return;
     }
 
     if (is_flonum(init->ty)) {
       FPVal fval = {0};
       eval_fp(node, &fval);
-      memcpy(buf + offset, &fval, init->ty->size);
+      memcpy(buf + ofs, &fval, init->ty->size);
       return;
     }
 
     if (init->ty->kind == TY_BITINT) {
       BitBuf *val = eval_bitint(node);
       clean_bitint(val, node->ty);
-      memcpy(buf + offset, val, init->ty->size);
+      memcpy(buf + ofs, val, init->ty->size);
       free(val);
       return;
     }
@@ -2738,27 +2737,27 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
   }
   case INIT_STR_ARRAY: {
     size_t len = MIN(init->ty->array_len, init->tok->ty->array_len);
-    memcpy(buf + offset, init->tok->str, init->ty->base->size * len);
+    memcpy(buf + ofs, init->tok->str, init->ty->base->size * len);
     return;
   }
   case INIT_NUM_SEQ: {
     Initializer tmp = {.kind = INIT_TOK, .ty = init->ty->base};
-    int sz = init->ty->base->size;
+    int64_t sz = init->ty->base->size;
     int64_t idx = 0;
     for (Token *t = init->numseq.start; braced_list(&t, &t, idx); t = t->next) {
       if (idx >= init->ty->array_len)
         break;
       tmp.tok = t;
-      write_gvar_data(cur, &tmp, buf, offset + sz * idx);
+      write_gvar_data(cur, &tmp, buf, ofs + sz * idx);
       idx++;
     }
     return;
   }
   case INIT_LIST:
     if (init->ty->kind == TY_ARRAY) {
-      int sz = init->ty->base->size;
-      for (int i = 0; i < init->list.cnt; i++)
-        write_gvar_data(cur, &init->list.data[i], buf, offset + sz * i);
+      int64_t sz = init->ty->base->size;
+      for (int64_t i = 0; i < init->list.cnt; i++)
+        write_gvar_data(cur, &init->list.data[i], buf, ofs + sz * i);
       return;
     }
 
@@ -2772,7 +2771,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
           Node *node = init_num_tok(init2, &(Node){.kind = ND_NUM, .tok = init2->tok});
           node = assign_cast(mem->ty, node);
 
-          char *loc = buf + offset + mem->offset;
+          char *loc = buf + ofs + mem->offset;
 
           if (mem->ty->kind == TY_BITINT) {
             BitBuf *val = eval_bitint(node);
@@ -2811,7 +2810,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int 
           }
           continue;
         }
-        write_gvar_data(cur, init2, buf, offset + mem->offset);
+        write_gvar_data(cur, init2, buf, ofs + mem->offset);
       }
       return;
     }
@@ -3514,7 +3513,7 @@ static bool eval_non_var_ofs(Node *node, int64_t *ofs) {
   return false;
 }
 
-static Obj *eval_var_ofs(Node *node, int *ofs, EvalVarSpec vspec) {
+static Obj *eval_var_ofs(Node *node, int64_t *ofs, EvalVarSpec vspec) {
   if (node->kind == ND_VAR) {
     if (((vspec & EV_VOLATILE) || !(node->ty->qual & Q_VOLATILE)) &&
         ((vspec & EV_ATOMIC) || !(node->ty->qual & Q_ATOMIC))) {
@@ -3534,14 +3533,14 @@ static Obj *eval_var_ofs(Node *node, int *ofs, EvalVarSpec vspec) {
   return NULL;
 }
 
-static Obj *eval_var(Node *node, int *ofs, bool let_volatile) {
+static Obj *eval_var(Node *node, int64_t *ofs, bool let_volatile) {
   EvalVarSpec vkind = EV_ARRAY | EV_ATOMIC;
   if (let_volatile)
     vkind |= EV_VOLATILE;
   return eval_var_ofs(node, ofs, vkind);
 }
 
-Obj *eval_var_opt(Node *node, int *ofs, bool let_subarray, bool let_atomic) {
+Obj *eval_var_opt(Node *node, int64_t *ofs, bool let_subarray, bool let_atomic) {
   EvalVarSpec vkind = 0;
   if (let_subarray)
     vkind |= EV_ARRAY;
@@ -3578,7 +3577,7 @@ static bool is_non_relo_read(Obj *var, int ofs, int read_sz) {
 }
 
 static char *eval_constexpr_data(Node *node) {
-  int32_t ofs = 0;
+  int64_t ofs = 0;
   Obj *var = NULL;
 
   if (!is_constexpr_complit(node, &var))
@@ -3878,7 +3877,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
       return eval_error(node);
     }
     if (!ctx->var) {
-      int ofs;
+      int64_t ofs;
       Obj *var = NULL;
       if (node->kind == ND_ADDR)
         var = eval_var(lhs, &ofs, true);
