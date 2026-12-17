@@ -329,17 +329,17 @@ static Node *skip_gp_cast(Node *node) {
 
 static bool eval_memop(Node *node, char *ofs, const char **ptr, bool let_array,
                        bool let_atomic) {
-  int offset;
+  int64_t offset;
   Obj *var = eval_var_opt(node, &offset, let_array, let_atomic);
   if (var) {
     if (var->kind == OBJ_LOCAL) {
-      snprintf(ofs, STRBUF_SZ, "%d", offset + var->ofs);
+      snprintf(ofs, STRBUF_SZ, "%" PRIi64, offset + var->ofs);
       *ptr = var->ptr;
       return true;
     }
     if (var->kind == OBJ_GLOBAL && use_rip(var)) {
       if (offset)
-        snprintf(ofs, STRBUF_SZ, "%d+\"%s\"", offset, get_symbol(var));
+        snprintf(ofs, STRBUF_SZ, "%" PRIi64 "+\"%s\"", offset, get_symbol(var));
       else
         snprintf(ofs, STRBUF_SZ, "\"%s\"", get_symbol(var));
       *ptr = rip;
