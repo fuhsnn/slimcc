@@ -20,7 +20,7 @@ test_ag() {
 }
 
 test_apexmarkdown() {
- github_clone ApexMarkdown apex v1.1.59
+ github_clone ApexMarkdown apex v1.1.62
  cmake_init
  make VERBOSE=1
  ctest --verbose > test.log || true
@@ -56,7 +56,7 @@ test_bash() {
 }
 
 test_bcgh() {
- git_fetch https://github.com/gavinhoward/bc aed8823c69ff9c4ca75831194e3ad7317094c20b bcgh
+ git_fetch https://github.com/gavinhoward/bc b4adae35e48df3cd530bdf7a877bfd339e357f12 bcgh
  ./configure
  make && make test_serial
 }
@@ -310,7 +310,7 @@ test_cares() {
 }
 
 test_cc65() {
- git_fetch https://github.com/cc65/cc65 02647328e9d19ca765c3b209f619b0320335f2f0 cc65
+ git_fetch https://github.com/cc65/cc65 374b4ea28f9ac31594ee63ecf6f83be114398bea cc65
  make QUIET=1 CC=$CC
  make QUIET=1 CC=gcc test
 }
@@ -339,7 +339,7 @@ test_cello() {
 }
 
 test_cfitsio() {
- github_tar HEASARC cfitsio cfitsio-4.7.0
+ github_tar HEASARC cfitsio cfitsio-4.8.0
  fix_and_configure
  make check
 }
@@ -365,7 +365,7 @@ test_cgltf() {
 }
 
 test_chibischeme() {
- git_fetch https://github.com/ashinn/chibi-scheme 27edc3c8b45aa6b575bee7e83cf984a5e08b79f8 chibischeme
+ git_fetch https://github.com/ashinn/chibi-scheme 0667bd8eaf849732a0870f2fe1f88a11a8c10afc chibischeme
  sed -i "s|\"cc\"|\"`realpath $CC`\"|g" tools/chibi-ffi
  make && make test-all
 }
@@ -732,7 +732,7 @@ test_go() {
 }
 
 test_got() {
- github_tar gameoftrees got-portable 0.131
+ github_tar gameoftrees got-portable 0.133
  sh autogen.sh
 
  local GOT=$PWD/got_install
@@ -799,7 +799,7 @@ test_handmademath() {
 }
 
 test_haproxy() {
- github_tar haproxy haproxy v3.6-dev0
+ github_tar haproxy haproxy v3.6-dev1
  use_stdbit '#include <stdio.h>' src/slz.c
  use_stdatomic '#include <haproxy/compiler.h>' include/haproxy/atomic.h
  use_stdatomic '#include <stddef.h>' include/import/mt_list.h
@@ -1329,13 +1329,13 @@ test_libtiff() {
 }
 
 test_libtomcrypt() {
- git_fetch https://github.com/libtom/libtomcrypt cbd164e6803f906ab51da451fd96a24658887d71 libtomcrypt
+ git_fetch https://github.com/libtom/libtomcrypt 9cbe7dbad02653b6d75fe41952f614bd46300873 libtomcrypt
  make CFLAGS="-DUSE_GMP -DGMP_DESC -DLTC_NO_AES_NI -DLTC_NO_GCM_PCLMUL" EXTRALIBS="-lgmp" test
  ./test
 }
 
 test_libtommath() {
- git_fetch https://github.com/libtom/libtommath ad0d00f79687f9aa113dbbaa086c6fe4629de09f libtommath
+ git_fetch https://github.com/libtom/libtommath 76f6321cda7a22f344aaa9d58977965f75f2de5f libtommath
  sed -i 's|defined(__GNUC__) && __GNUC__ >= 4|1|g' tommath_private.h
  cmake_init -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=MinSizeRel
  make && ctest
@@ -1934,7 +1934,7 @@ test_perl() {
 }
 
 test_php() {
- github_tar php php-src php-8.6.0
+ github_tar php php-src php-8.6.1
  replace_line "#elif defined(__GNUC__) || defined(__INTEL_COMPILER) || defined(__SUNPRO_C) || defined(__TINYC__)" "#elif 1" ext/pcre/pcre2lib/sljit/sljitNativeX86_common.c
  replace_line "#elif (defined(__i386__) || defined(__x86_64__)) && defined(__GNUC__)" "#elif 1" Zend/zend_multiply.h
  replace_line "#elif defined(__GNUC__) && defined(__x86_64__)" "#elif 1" Zend/zend_multiply.h
@@ -2076,7 +2076,7 @@ test_qman() {
 }
 
 test_quickjs() {
- git_fetch https://github.com/bellard/quickjs 1cbb32a0b5d235b04cfffb55889958b4ea147fed quickjs
+ git_fetch https://github.com/bellard/quickjs 6daaa0f12ac4614ffe81376f6f86cc962d4693e7 quickjs
  use_stdbit "#include <stdlib.h>" cutils.h
  use_stdbit "#include <stdlib.h>" temporal/temporal.c
  ${is_CI- perl -i -p0e 's|(new Date\()([, \d]+)(\))|\1Date.UTC(\2)\3|g' tests/test_intl.js }
@@ -2214,7 +2214,7 @@ test_s2ntls() {
 }
 
 test_samba() {
- github_tar samba-team samba samba-4.25.3
+ github_tar samba-team samba samba-4.25.4
  use_stdatomic '#include <stdarg.h>' third_party/socket_wrapper/socket_wrapper.c
  use_stdatomic '#include <stdarg.h>' third_party/quic_ko_wrapper/quic_ko_wrapper.c
  sed -i 's|elif x.startswith(('\''-m'\'', '\''-f'\''|elif x != '\''-fstack-protector-strong'\'' and x.startswith(('\''-m'\'', '\''-f'\''|g' third_party/waf/waflib/Tools/c_config.py
@@ -2320,7 +2320,7 @@ test_stream() {
 }
 
 test_talloc() {
- github_tar samba-team samba talloc-2.5.0
+ github_tar samba-team samba talloc-2.6.0
  cd lib/talloc
  fix_samba_configure ../../buildtools/wafsamba/generic_cc.py
  ./configure
@@ -2474,7 +2474,7 @@ test_uriparser() {
 }
 
 test_utf8h() {
- git_fetch https://github.com/sheredom/utf8.h 56646c66b5efff9787e8103d5d4140c61bee569a utf8h
+ git_fetch https://github.com/sheredom/utf8.h 470c80dabf32bbb92ec98aa8efe423f72c2d877e utf8h
  replace_line "#elif defined(__clang__) || defined(__GNUC__) || defined(__TINYC__)" "#elif 1" test/utest.h
  replace_line "#elif defined(__clang__) || defined(__GNUC__)" "#elif 1" utf8.h
  "$CC" test/main.c -I./ -o run_tests
@@ -2994,7 +2994,7 @@ build_mksh() {
 }
 
 build_nano() {
- url_xz https://ftpmirror.gnu.org/gnu/nano/nano-9.3.tar.xz nano
+ url_xz https://ftpmirror.gnu.org/gnu/nano/nano-9.4.tar.xz nano
  ./configure && make
 }
 
@@ -3077,7 +3077,7 @@ build_ooclang() {
 
 build_pcc() {
  local DIR=$PWD/pcc_install
- git_fetch https://github.com/PortableCC/pcc 12a7229e098a78b953b4957a0dfe24406b43dc47 pcc
+ git_fetch https://github.com/PortableCC/pcc 89ffb71922156867b2f4994c70f5e0af16ac35c9 pcc
  ./configure --prefix=$DIR
  make
  make install
