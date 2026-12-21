@@ -1222,11 +1222,11 @@ static void gen_var_assign(Obj *var, Node *expr) {
   gen_void_expr(&node);
 }
 
-static void gen_expr_null_lhs(NodeKind kind, Type *ty, Node *rhs) {
-  Node null = {.kind = ND_NULL_EXPR, .ty = ty, .tok = rhs->tok};
+static void gen_expr_null_lhs(NodeKind kind, Node *lhs, Node *rhs) {
+  Node null = {.kind = ND_PRELOADED, .m.lhs = lhs, .tok = rhs->tok};
   Node expr = {.kind = kind, .m.lhs = &null, .m.rhs = rhs, .tok = rhs->tok};
   add_type(&expr);
-  gen_expr(new_cast(&expr, ty));
+  gen_expr(new_cast(&expr, lhs->ty));
 }
 
 static void gen_cast_to_bitint(int32_t width, Node *node) {
@@ -2393,6 +2393,7 @@ static void gen_expr2(Node *node, bool is_void) {
 
   switch (node->kind) {
   case ND_NULL_EXPR:
+  case ND_PRELOADED:
   case ND_UNREACHABLE: {
     return;
   }
@@ -2438,7 +2439,7 @@ static void gen_expr2(Node *node, bool is_void) {
     gen_addr(node->m.lhs);
     push();
     load(node->m.lhs);
-    gen_expr_null_lhs(node->arith_kind, node->m.lhs->ty, node->m.rhs);
+    gen_expr_null_lhs(node->arith_kind, node->m.lhs, node->m.rhs);
     store(node->m.lhs, is_void);
     return;
   case ND_POST_INCDEC:
@@ -2447,7 +2448,7 @@ static void gen_expr2(Node *node, bool is_void) {
     load(node->m.lhs);
     push_by_ty(node->m.lhs->ty);
     push_from("%rcx");
-    gen_expr_null_lhs(ND_ADD, node->m.lhs->ty, node->m.rhs);
+    gen_expr_null_lhs(ND_ADD, node->m.lhs, node->m.rhs);
     store(node->m.lhs, true);
     pop_by_ty(node->m.lhs->ty);
     return;
@@ -3051,7 +3052,7 @@ static void gen_void_arith_assign(Node *node) {
   Node *rhs = node->m.rhs;
   Type *ty = lhs->ty;
 
-  Node null = {.kind = ND_NULL_EXPR, .ty = ty, .tok = rhs->tok};
+  Node null = {.kind = ND_PRELOADED, .m.lhs = lhs, .tok = rhs->tok};
   Node expr = {.kind = arith_kind, .m.lhs = &null, .m.rhs = rhs, .tok = rhs->tok};
   add_type(&expr);
 
@@ -3132,6 +3133,7 @@ static bool gen_void_assign2(Node *node) {
 static bool gen_void_expr2(Node *node) {
   switch (node->kind) {
   case ND_NULL_EXPR:
+  case ND_PRELOADED:
   case ND_LABEL_VAL:
   case ND_VAR:
   case ND_NUM: {
