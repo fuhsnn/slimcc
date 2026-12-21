@@ -333,20 +333,22 @@ bool is_ptr(Type *ty) {
 }
 
 static bool is_bitfield2(Node *node, int *width) {
-  switch (node->kind) {
-  case ND_ASSIGN:
-  case ND_ARITH_ASSIGN:
-  case ND_POST_INCDEC:  return is_bitfield2(node->m.lhs, width);
-  case ND_CHAIN:
-  case ND_COMMA:        return is_bitfield2(node->m.rhs, width);
-  case ND_STMT_EXPR:    return is_bitfield2(node->blk.result->m.lhs, width);
-  case ND_MEMBER:
-    if (node->m.member->is_bitfield) {
-      *width = node->m.member->bit_width;
-      return true;
+  for (;;) {
+    switch (node->kind) {
+    case ND_ASSIGN:
+    case ND_ARITH_ASSIGN:
+    case ND_POST_INCDEC:  node = node->m.lhs; continue;
+    case ND_CHAIN:
+    case ND_COMMA:        node = node->m.rhs; continue;
+    case ND_STMT_EXPR:    node = node->blk.result->m.lhs; continue;
+    case ND_MEMBER:
+      if (node->m.member->is_bitfield) {
+        *width = node->m.member->bit_width;
+        return true;
+      }
     }
+    return false;
   }
-  return false;
 }
 
 bool is_redundant_cast(Node *expr, Type *ty) {
