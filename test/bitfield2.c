@@ -1,7 +1,7 @@
 #include "test.h"
 struct M { int : 0; int f2 : 12; };
 
-int bitextract(void){
+static int bitextract(void){
 struct Fields {
     _Bool    a :1;
     long long  :3;
@@ -30,9 +30,10 @@ struct Fields {
   ASSERT(1, s2.c);
   ASSERT(4, s2.d);
   ASSERT(1, s2.e);
+  return 1;
 }
 
-int struct_init(void) {
+static int struct_init(void) {
   struct M m = {11,22};
   ASSERT(11, ({ m.f2; }));
 
@@ -57,9 +58,10 @@ int struct_init(void) {
 
   ASSERT(22, ({ struct { int :1; int a; int :1; struct { int :1; int b; int:1; int c; }; } s = {11,22,33}; s.b; }));
   ASSERT(33, ({ struct { int :1; int a; int :1; struct { int :1; int b; int:1; int c; }; } s = {11,22,33}; s.c; }));
+  return 1;
 }
 
-void union_init(void) {
+static int union_init(void) {
 
   ASSERT(33, ({ union { int :1,:1; int a; } s = {33}; s.a; }));
   ASSERT(33, ({ struct { union { int :1,:1; }; int a;} s = {{23},33}; s.a;}));
@@ -80,9 +82,10 @@ void union_init(void) {
   ASSERT(0, ({ union { struct { int :1,:1; }; int a; } s = {{}}; s.a; }));
 
   ASSERT(22, ({ struct { int a; union { int:1; int b; }; } s = {11,22}; s.b; }));
+  return 1;
 }
 
-int assign_expr(void) {
+static int assign_expr(void) {
     struct {
         int i : 2;
         _Bool b : 1;
@@ -99,13 +102,25 @@ int assign_expr(void) {
     ASSERT(-2, x);
     ASSERT(2, y);
     ASSERT(0, (s.b >>= 1));
+
+    {
+      struct { unsigned b : 15; } s;
+      s.b = 9;
+      ASSERT(32765, s.b /= -3);
+      ASSERT(32765, s.b);
+      s.b = 8;
+      ASSERT(3, s.b %= -5);
+      ASSERT(3, s.b);
+    }
+    return 1;
 }
 
-int large_field(void) {
+static int large_field(void) {
   ASSERT(1, ({ struct { unsigned long long i: 56; } s = {.i = 0xFFFFFFFFFFFFFFFF }; s.i == 0xFFFFFFFFFFFFFF; }) );
+  return 1;
 }
 
-void signed_large_field(void) {
+static int signed_large_field(void) {
   struct {
     long long i:4, j:33, k:27;
   } s;
@@ -114,6 +129,7 @@ void signed_large_field(void) {
   char buf[32];
   snprintf(buf, 32, "%d, %lld, %d", s.i, s.j = -54321, s.k);
   ASSERT(0, strcmp("-1, -54321, -1234", buf));
+  return 1;
 }
 
 struct {
@@ -121,9 +137,10 @@ struct {
     int i, j;
 } s = {.i = 2, 3};
 
-int uninit_global(void) {
+static int uninit_global(void) {
   ASSERT(2, s.i);
   ASSERT(3, s.j);
+  return 1;
 }
 
 static int operand_promotion(void) {
@@ -142,9 +159,10 @@ static int operand_promotion(void) {
   ASSERT(1, ({ struct { unsigned i:8; } s = {0}; ~(1 ? ({(0,s.i);}) : (0,({s.i;}))) < 0; }) );
   ASSERT(1, ({ struct { unsigned i:8; } s = {0}; ~(1 ? (s.i = 0) : (0,({s.i;}))) < 0; }) );
   ASSERT(1, ({ struct { unsigned i:8; } s = {0}; ~(1 ? (s.i = 0) : ({(0,s.i);})) < 0; }) );
+  return 1;
 }
 
-static void aligned_store(void) {
+static int aligned_store(void) {
   uint32_t v = 0x10100;
   struct {
     unsigned u : 16, u2 : 15;
@@ -152,6 +170,7 @@ static void aligned_store(void) {
   ASSERT(1, ((s.u = v) == 0x100));
   ASSERT(1, (s.u == 0x100));
   ASSERT(1, (s.u2 == 0));
+  return 1;
 }
 
 static int packed_fields() {
@@ -230,15 +249,15 @@ static int packed_fields() {
 }
 
 int main(void) {
-  bitextract();
-  struct_init();
-  union_init();
-  assign_expr();
-  large_field();
-  signed_large_field();
-  uninit_global();
-  operand_promotion();
-  aligned_store();
+  ASSERT(1, bitextract());
+  ASSERT(1, struct_init());
+  ASSERT(1, union_init());
+  ASSERT(1, assign_expr());
+  ASSERT(1, large_field());
+  ASSERT(1, signed_large_field());
+  ASSERT(1, uninit_global());
+  ASSERT(1, operand_promotion());
+  ASSERT(1, aligned_store());
   ASSERT(1, packed_fields());
 
   printf("OK\n");

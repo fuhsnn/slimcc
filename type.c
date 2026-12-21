@@ -336,6 +336,7 @@ static bool is_bitfield2(Node *node, int *width) {
   for (;;) {
     switch (node->kind) {
     case ND_ASSIGN:
+    case ND_PRELOADED:
     case ND_ARITH_ASSIGN:
     case ND_POST_INCDEC:  node = node->m.lhs; continue;
     case ND_CHAIN:
@@ -1058,6 +1059,10 @@ void _add_type(Node *node) {
   case ND_THREAD_FENCE:
   case ND_UNREACHABLE: {
     node->ty = ty_void;
+    return;
+  }
+  case ND_PRELOADED: {
+    node->ty = node->m.lhs->ty;
     return;
   }
   case ND_POST_INCDEC:
