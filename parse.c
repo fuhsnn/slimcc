@@ -5536,7 +5536,8 @@ static Node *funcall(Token **rest, Token *tok, Node *fn) {
   Type *ty = get_func_ty(fn);
 
   if (fn->kind == ND_VAR && fn->m.var->returns_twice)
-    fnctx->fn->dont_reuse_stk = true;
+    if (fnctx)
+      fnctx->fn->dont_reuse_stk = true;
 
   Obj *param = ty->is_oldstyle ? NULL : ty->param_list;
 
@@ -5736,8 +5737,10 @@ static Node *builtin_functions(Token **rest, Token *tok) {
     node = new_unary(ND_ALLOCA, node, tok);
     *rest = skip_tk(tok, TK_RPAREN);
 
-    scope->has_alloca = true;
-    fnctx->dont_dealloc_vla = true;
+    if (fnctx) {
+      scope->has_alloca = true;
+      fnctx->dont_dealloc_vla = true;
+    }
     return node;
   }
 
