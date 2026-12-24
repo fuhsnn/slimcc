@@ -315,6 +315,15 @@ int cond_result_type(bool t, bool f, int m, int n) {
     static_assert(9 == _Countof(*(t?(int(*(*)())[n])0:(int(*(*)())[9])0)()));
     static_assert(9 == _Countof(*(f?(int(*(*)())[n])0:(int(*(*)())[9])0)()));
 
+    {
+      volatile int x = 1;
+      ASSERT(33, sizeof(*(x*0 ? (x*0 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+      ASSERT(22, sizeof(*(x*1 ? (x*0 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+      ASSERT(11, sizeof(*(x*1 ? (x*1 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+      ASSERT(33, _Countof(*(x*0 ? (x*0 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+      ASSERT(22, _Countof(*(x*1 ? (x*0 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+      ASSERT(11, _Countof(*(x*1 ? (x*1 ? (char(*)[x*11]){} : (char(*)[x*22]){}) : (char(*)[x*33]){})));
+    }
     return 1;
 }
 
