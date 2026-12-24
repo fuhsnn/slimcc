@@ -4696,9 +4696,7 @@ static Node *assign(Token **rest, Token *tok) {
 static Node *vla_cond_result_len2(Type *ty) {
   if (!ty->vla_len_expr)
     return NULL;
-  if (!ty->vla_len_val)
-    internal_error();
-  return new_var_node(ty->vla_len_val, ty->vla_len_expr->tok);
+  return vla_count(ty, ty->vla_len_expr->tok);
 }
 
 Type *vla_cond_result_len(Type *ty1, Type *ty2, Type *base, Node **cond, Obj **cond_var) {
