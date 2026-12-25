@@ -2199,6 +2199,7 @@ test_ruby() {
  sh autogen.sh
  cflags=-fPIC cxxflags=-fPIC ./configure
  sed -i 's| 1000.times do| 500.times do|g' test/ruby/test_refinement.rb # flaky (timeout)
+ sed -i 's|rb_utf8_str_new_static("nokogiri"|rb_utf8_str_new_static(literal|g' spec/ruby/optional/capi/ext/string_spec.c # test depends on string pooling
  make check -j4
 }
 
