@@ -365,7 +365,7 @@ test_cgltf() {
 }
 
 test_chibischeme() {
- git_fetch https://github.com/ashinn/chibi-scheme 6fb43bd7e7a28d8b9675b8f7b7ec38c6c102fb2b chibischeme
+ git_fetch https://github.com/ashinn/chibi-scheme 0b481431c48e3c0b0c6d91a358b037286f9764a2 chibischeme
  sed -i "s|\"cc\"|\"`realpath $CC`\"|g" tools/chibi-ffi
  make && make test-all
 }
@@ -1171,7 +1171,7 @@ test_libjsonc() {
 }
 
 test_liblz4() {
- github_tar lz4 lz4 v1.11.1
+ github_tar lz4 lz4 v1.12.0
  sed -i 's|^#elif defined(__GNUC__)|#elif 1|g' tests/unit/unittest.h
  make test
 }
@@ -1582,7 +1582,7 @@ test_mimick() {
 }
 
 test_minimp3() {
- git_fetch https://github.com/lieff/minimp3 0dd168c43a4168a5954a8931d0c60f41ddf25322 minimp3
+ git_fetch https://github.com/lieff/minimp3 10bcb0c12ff79925e63e0cb04d7848ba0d09615e minimp3
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD
  bash scripts/test.sh
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD -DMINIMP3_FLOAT_OUTPUT
@@ -2077,7 +2077,7 @@ test_qman() {
 }
 
 test_quickjs() {
- git_fetch https://github.com/bellard/quickjs 6daaa0f12ac4614ffe81376f6f86cc962d4693e7 quickjs
+ git_fetch https://github.com/bellard/quickjs 05ea3cca30c3219fa6fa279ddddad37bb1b6c40f quickjs
  use_stdbit "#include <stdlib.h>" cutils.h
  use_stdbit "#include <stdlib.h>" temporal/temporal.c
  ${is_CI- perl -i -p0e 's|(new Date\()([, \d]+)(\))|\1Date.UTC(\2)\3|g' tests/test_intl.js }
@@ -2194,7 +2194,7 @@ test_rsync() {
 }
 
 test_ruby() {
- github_tar ruby ruby v4.0.10
+ github_tar ruby ruby v4.1.0
  rm tool/test/test_commit_email.rb
  sh autogen.sh
  cflags=-fPIC cxxflags=-fPIC ./configure
