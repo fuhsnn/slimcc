@@ -859,7 +859,7 @@ static void gen_bitfield_load(Node *node) {
   }
 
   if (mem->is_aligned_bitfield) {
-    int p2bits = next_pow_of_two(mem->bit_offset + mem->bit_width);
+    int p2bits = btfld_footprint_p2(mem);
     load_s(bitwidth_to_ty(p2bits, mem->ty->is_unsigned), "0", "%rax");
 
     if (mem->bit_width == p2bits)
@@ -874,7 +874,7 @@ static void gen_bitfield_load(Node *node) {
   }
   Printstn("movq %%rax, %%rdx");
 
-  int pofs = bitfield_footprint(mem) - 1;
+  int pofs = btfld_footprint(mem) - 1;
   for (int start = pofs; pofs >= !!mem->bit_offset; pofs--) {
     if (pofs != start)
       Printstn("shlq $8, %%rax");
@@ -895,7 +895,7 @@ static void gen_bitfield_load(Node *node) {
 
 static void gen_bitfield_store2(const char *ptr, Reg r_val, Reg r_tmp, Member *mem) {
   if (mem->is_aligned_bitfield) {
-    int p2bits = next_pow_of_two(mem->bit_offset + mem->bit_width);
+    int p2bits = btfld_footprint_p2(mem);
     RegSz rsz = bitwidth_to_regsz(p2bits);
     const char *tmp = regs[r_tmp][rsz];
     const char *val = regs[r_val][rsz];

@@ -267,16 +267,6 @@ bool is_pow_of_two(uint64_t val) {
   return !(val & (val - 1));
 }
 
-int next_pow_of_two(int val) {
-  if (val > 32)
-    return 64;
-  if (val > 16)
-    return 32;
-  if (val > 8)
-    return 16;
-  return 8;
-}
-
 int64_t bit_size(Type *ty) {
   switch (ty->kind) {
   case TY_BOOL:   return 1;
@@ -289,8 +279,19 @@ int64_t bitint_buffer_size(Type *ty) {
   return MAX(ty->size, 8);
 }
 
-int32_t bitfield_footprint(Member *mem) {
+int32_t btfld_footprint(Member *mem) {
   return align_to(mem->bit_width + mem->bit_offset, 8) / 8;
+}
+
+int32_t btfld_footprint_p2(Member *mem) {
+  int32_t bits = mem->bit_width + mem->bit_offset;
+  if (bits > 32)
+    return 64;
+  if (bits > 16)
+    return 32;
+  if (bits > 8)
+    return 16;
+  return 8;
 }
 
 bool is_integer(Type *ty) {
