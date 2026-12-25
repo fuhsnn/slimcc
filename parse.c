@@ -2714,6 +2714,53 @@ static long_double_t read_double_buf(char *buf, Type *ty) {
   internal_error();
 }
 
+static void write_gvar_btfld(Initializer *init2, char *buf, Member *mem) {
+  Node *node = init_num_tok(init2, &(Node){.kind = ND_NUM, .tok = init2->tok});
+  node = assign_cast(mem->ty, node);
+
+  if (mem->ty->kind == TY_BITINT) {
+    BitBuf *val = eval_bitint(node);
+    eval_bitint_bitfield_save(mem->ty->bit_cnt, val, (void *)buf, mem->bit_width,
+                              mem->bit_offset);
+    free(val);
+    return;
+  }
+  uint64_t val = eval(node);
+
+  if (mem->is_aligned_bitfield) {
+    val <<= 64 - mem->bit_width;
+    val >>= 64 - mem->bit_width - mem->bit_offset;
+
+    uint64_t tmp = 0;
+    int sz = btfld_footprint_p2(mem) / 8;
+
+    memcpy(&tmp, buf, sz);
+    tmp |= val;
+    memcpy(buf, &tmp, sz);
+    return;
+  }
+
+  int rem = mem->bit_offset + mem->bit_width;
+  if (mem->bit_offset) {
+    int shft = 8 - mem->bit_offset;
+    *buf = ((uint8_t)(*buf << shft) >> shft) | (val << mem->bit_offset);
+    val >>= shft;
+    rem -= 8;
+    buf++;
+  }
+  for (int start = rem; rem > 0; rem -= 8, buf++) {
+    if (rem != start)
+      val >>= 8;
+    if (rem >= 8) {
+      *buf = val;
+      continue;
+    }
+    val &= (1 << rem) - 1;
+    *buf = (*buf >> rem) << rem | val;
+    break;
+  }
+}
+
 static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int64_t ofs) {
   if (init_is_overlap && init_wipe_overlap(init)) {
     memset(buf + ofs, 0, init->ty->size);
@@ -2860,48 +2907,10 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int6
 
         Initializer *init2 = &init->list.data[mem->idx];
         if (mem->is_bitfield && (init2->kind == INIT_EXPR || init2->kind == INIT_TOK)) {
-          Node *node = init_num_tok(init2, &(Node){.kind = ND_NUM, .tok = init2->tok});
-          node = assign_cast(mem->ty, node);
-
-          char *loc = buf + ofs + mem->offset;
-
-          if (mem->ty->kind == TY_BITINT) {
-            BitBuf *val = eval_bitint(node);
-            eval_bitint_bitfield_save(mem->ty->bit_cnt, val, (void *)loc, mem->bit_width,
-                                      mem->bit_offset);
-            free(val);
-            continue;
-          }
-          uint64_t val = eval(node);
-          if (mem->is_aligned_bitfield) {
-            int sz = btfld_footprint_p2(mem) / 8;
-            uint64_t oldval = read_buf(loc, sz);
-            uint64_t mask = ((uint64_t)1 << mem->bit_width) - 1;
-            uint64_t combined = oldval | ((val & mask) << mem->bit_offset);
-            memcpy(loc, &combined, sz);
-            continue;
-          }
-          int rem = mem->bit_offset + mem->bit_width;
-          if (mem->bit_offset) {
-            int shft = 8 - mem->bit_offset;
-            *loc = ((uint8_t)(*loc << shft) >> shft) | (val << mem->bit_offset);
-            val >>= shft;
-            rem -= 8;
-            loc++;
-          }
-          for (int start = rem; rem > 0; rem -= 8, loc++) {
-            if (rem != start)
-              val >>= 8;
-            if (rem >= 8) {
-              *loc = val;
-              continue;
-            }
-            val &= (1 << rem) - 1;
-            *loc = (*loc >> rem) << rem | val;
-            break;
-          }
+          write_gvar_btfld(init2, buf + ofs + mem->offset, mem);
           continue;
         }
+
         write_gvar_data(cur, init2, buf, ofs + mem->offset);
       }
       return;
@@ -3992,7 +4001,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
         uint64_t val = 0;
         if (mem->is_aligned_bitfield) {
           val = read_buf(data, btfld_footprint_p2(mem) / 8);
-          val <<= (64 - mem->bit_width - mem->bit_offset);
+          val <<= 64 - mem->bit_width - mem->bit_offset;
         } else {
           int pofs = btfld_footprint(mem) - 1;
           for (int start = pofs; pofs >= !!mem->bit_offset; pofs--) {
@@ -4004,7 +4013,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
             val <<= 8 - mem->bit_offset;
             val |= (uint8_t)*data >> mem->bit_offset;
           }
-          val <<= (64 - mem->bit_width);
+          val <<= 64 - mem->bit_width;
         }
         if (ty->is_unsigned)
           return (uint64_t)val >> (64 - mem->bit_width);
