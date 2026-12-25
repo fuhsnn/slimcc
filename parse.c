@@ -2874,7 +2874,7 @@ static void write_gvar_data(Relocation **cur, Initializer *init, char *buf, int6
           }
           uint64_t val = eval(node);
           if (mem->is_aligned_bitfield) {
-            int sz = next_pow_of_two(mem->bit_offset + mem->bit_width) / 8;
+            int sz = btfld_footprint_p2(mem) / 8;
             uint64_t oldval = read_buf(loc, sz);
             uint64_t mask = ((uint64_t)1 << mem->bit_width) - 1;
             uint64_t combined = oldval | ((val & mask) << mem->bit_offset);
@@ -3647,7 +3647,7 @@ static char *eval_constexpr_data(Node *node) {
   if (var && (var->is_string_lit ||
               (is_static_const_var(var) && is_non_relo_read(var, ofs, node->ty->size)))) {
     int32_t access_sz = !is_bitfield(node) ? node->ty->size
-                                           : bitfield_footprint(node->m.member);
+                                           : btfld_footprint(node->m.member);
 
     if (ofs < 0 || (var->ty->size < (ofs + access_sz)))
       return (char *)eval_error2(node, "constexpr access out of bounds");
@@ -3991,10 +3991,10 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
         Member *mem = node->m.member;
         uint64_t val = 0;
         if (mem->is_aligned_bitfield) {
-          val = read_buf(data, next_pow_of_two(mem->bit_offset + mem->bit_width) / 8);
+          val = read_buf(data, btfld_footprint_p2(mem) / 8);
           val <<= (64 - mem->bit_width - mem->bit_offset);
         } else {
-          int pofs = bitfield_footprint(mem) - 1;
+          int pofs = btfld_footprint(mem) - 1;
           for (int start = pofs; pofs >= !!mem->bit_offset; pofs--) {
             if (pofs != start)
               val <<= 8;
@@ -4518,7 +4518,7 @@ static BitBuf *eval_bitint(Node *node) {
   if (data) {
     BitBuf *val = malloc(bitint_buffer_size(ty));
     if (is_bitfield(node)) {
-      memcpy(val, data, bitfield_footprint(node->m.member));
+      memcpy(val, data, btfld_footprint(node->m.member));
       eval_bitint_bitfield_load(ty->bit_cnt, val, val, node->m.member->bit_width,
                                 node->m.member->bit_offset, ty->is_unsigned);
       return val;
