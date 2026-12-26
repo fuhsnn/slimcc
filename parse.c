@@ -3737,12 +3737,13 @@ static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t 
   if (!(eval_ctx(node->m.rhs, &rctx, rofs) && rctx.var))
     return false;
 
+  if ((*same = lctx.var == rctx.var))
+    return true;
+
   if (!lctx.var->is_definition || !rctx.var->is_definition)
     return false;
   if (lctx.var->is_weak || rctx.var->is_weak)
     return false;
-
-  *same = lctx.var == rctx.var;
   return true;
 }
 
