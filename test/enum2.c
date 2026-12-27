@@ -421,12 +421,22 @@ int main(void) {
       //SREJ TWO = 2,
       //SREJ N1 = -1,
     } e;
+
+    SASSERT(_Generic(typeof(e), bool: 1));
   }
 
   ASSERT(1, extend());
   ASSERT(1, compat());
   ASSERT(1, redecl());
   ASSERT(1, decay());
+
+  {
+    typedef enum E : char { A } e;
+    //SREJ typedef char e;
+
+    typedef enum E : char { A } *p;
+    //SREJ typedef char *p;
+  }
 
   printf("OK\n");
 }

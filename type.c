@@ -36,6 +36,8 @@ Type *ty_wchar_t;
 Type *enum_ty[8];
 EnumType ety_of_int;
 
+static bool is_compatible2(Type *t1, Type *t2, bool strict);
+
 void init_ty_lp64(void) {
   define_macro("_LP64", "1");
   define_macro("__LP64__", "1");
@@ -435,7 +437,7 @@ static bool is_qual_compat(Type *t1, Type *t2) {
   return get_elem(t1)->qual == get_elem(t2)->qual;
 }
 
-bool is_record_compat(Type *t1, Type *t2, bool is_redecl) {
+bool is_record_compat(Type *t1, Type *t2, bool strict) {
   if (t1->size < 0 ||
       t2->size < 0 ||
       t1->align != t2->align ||
@@ -461,20 +463,18 @@ bool is_record_compat(Type *t1, Type *t2, bool is_redecl) {
     Type *t2 = mem2->ty;
     if (t1->kind != t2->kind)
       return false;
+    if (!is_qual_compat(t1, t2))
+      return false;
 
     if (t1->kind == TY_STRUCT || t1->kind == TY_UNION) {
       if (!mem1->name != !t1->tag ||
           !mem2->name != !t2->tag ||
           (t1->tag && !equal_tok(t1->tag, t2->tag)))
         return false;
-      if (!is_qual_compat(t1, t2) || !is_record_compat(t1, t2, is_redecl))
+      if (!is_record_compat(t1, t2, strict))
         return false;
     } else {
-      if (is_redecl)
-        if (t1->is_enum != t2->is_enum)
-          return false;
-
-      if (!is_compatible2(t1, t2))
+      if (!is_compatible2(t1, t2, strict))
         return false;
     }
     mem1 = mem1->next;
@@ -483,11 +483,15 @@ bool is_record_compat(Type *t1, Type *t2, bool is_redecl) {
   return !mem1 == !mem2;
 }
 
-bool is_compatible2(Type *t1, Type *t2) {
-  return is_qual_compat(t1, t2) && is_compatible(t1, t2);
+bool is_compatible_q(Type *t1, Type *t2, bool strict) {
+  return is_qual_compat(t1, t2) && is_compatible2(t1, t2, strict);
 }
 
 bool is_compatible(Type *t1, Type *t2) {
+  return is_compatible2(t1, t2, false);
+}
+
+static bool is_compatible2(Type *t1, Type *t2, bool strict) {
   if (t1->origin)
     t1 = t1->origin;
 
@@ -497,12 +501,12 @@ bool is_compatible(Type *t1, Type *t2) {
   if (t1 == t2)
     return true;
 
-  if (is_array(t1) && is_array(t2)) {
+  if (!strict && is_array(t1) && is_array(t2)) {
     int64_t *len1 = get_arr_len(t1);
     int64_t *len2 = get_arr_len(t2);
 
     if (!len1 || !len2 || *len1 == *len2)
-      return is_compatible(t1->base, t2->base);
+      return is_compatible2(t1->base, t2->base, strict);
     return false;
   }
 
@@ -513,22 +517,26 @@ bool is_compatible(Type *t1, Type *t2) {
   case TY_BITINT:
     if (t1->bit_cnt != t2->bit_cnt)
       return false;
+  case TY_BOOL:
   case TY_PCHAR:
   case TY_CHAR:
   case TY_SHORT:
   case TY_INT:
   case TY_LONG:
   case TY_LONGLONG:
-    if (t1->is_enum && t2->is_enum) {
-      if (!(t1->is_fixed_enum == t2->is_fixed_enum &&
-            is_tag_compat(t1, t2) &&
-            is_enum_compat(t1->enums, t2->enums)))
-        return false;
+    if (t1->is_unsigned != t2->is_unsigned)
+      return false;
+    if (t1->is_enum || t2->is_enum) {
+      if (t1->is_enum == t2->is_enum)
+        return t1->is_fixed_enum == t2->is_fixed_enum &&
+               is_tag_compat(t1, t2) &&
+               is_enum_compat(t1->enums, t2->enums);
+      return !strict;
     }
-    return t1->is_unsigned == t2->is_unsigned;
-  case TY_PTR:  return is_compatible2(t1->base, t2->base);
+    return true;
+  case TY_PTR:  return is_compatible_q(t1->base, t2->base, strict);
   case TY_FUNC: {
-    if (!is_compatible(t1->return_ty, t2->return_ty))
+    if (!is_compatible2(t1->return_ty, t2->return_ty, strict))
       return false;
     if (t1->is_oldstyle || t2->is_oldstyle)
       return true;
@@ -537,10 +545,14 @@ bool is_compatible(Type *t1, Type *t2) {
     Obj *p1 = t1->param_list;
     Obj *p2 = t2->param_list;
     for (; p1 && p2; p1 = p1->param_next, p2 = p2->param_next)
-      if (!is_compatible(p1->ty, p2->ty))
+      if (!is_compatible2(p1->ty, p2->ty, strict))
         return false;
     return p1 == NULL && p2 == NULL;
   }
+  case TY_ARRAY:
+    if (t1->array_len != t2->array_len)
+      return false;
+    return is_compatible2(t1->base, t2->base, strict);
   case TY_STRUCT:
   case TY_UNION:  return is_tag_compat(t1, t2) && is_record_compat(t1, t2, false);
   }
@@ -679,7 +691,8 @@ bool is_null_ptr_constant(Node *node) {
 
   if (node->kind == ND_CAST &&
       node->ty->kind == TY_PTR &&
-      is_compatible2(node->ty->base, ty_void))
+      node->ty->base->kind == TY_VOID &&
+      !node->ty->base->qual)
     node = node->m.lhs;
 
   if (node->ty->kind == TY_BITINT)

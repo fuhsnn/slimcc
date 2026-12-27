@@ -78,6 +78,30 @@ int main(void) {
   SASSERT(sizeof(fs01) > 0);
   SASSERT(sizeof(fs11) > 0);
 
+  {
+    typedef const int i;
+    //SREJ typedef int i;
+
+    int x = 3;
+    typedef int(*p)[x];
+    //SREJ typedef int(*p)[x];
+    //SREJ typedef int(*p)[2];
+    //SREJ typedef int(*p)[2+1];
+    //SREJ typedef int(*p)[];
+
+    typedef int(*p2)[];
+    //SREJ typedef int(*p2)[x];
+    //SREJ typedef int(*p2)[2];
+    //SREJ typedef int(*p2)[2+1];
+    typedef int(*p2)[];
+
+    typedef int(*p3)[3];
+    //SREJ typedef int(*p3)[x];
+    //SREJ typedef int(*p3)[2];
+    typedef int(*p3)[2+1];
+    //SREJ typedef int(*p3)[];
+  }
+
   printf("OK\n");
   return 0;
 }

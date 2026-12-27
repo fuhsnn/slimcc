@@ -5668,7 +5668,7 @@ static Node *generic_selection(Token **rest, Token *tok) {
     declarator3(basety, t2, true, false);
 
     for (int32_t i = 0; i < types.len; i++)
-      if (is_compatible2(types.data[i], t2))
+      if (is_compatible_q(types.data[i], t2, false))
         error_tok(ty_tok, "'_Generic' association compatible with a previous type");
 
     if (types.len == types.cap)
@@ -5676,7 +5676,7 @@ static Node *generic_selection(Token **rest, Token *tok) {
     types.data[types.len++] = t2;
 
     Node *node = assign(&tok, skip_tk(tok, TK_COLON));
-    if (is_compatible2(t1, t2)) {
+    if (is_compatible_q(t1, t2, false)) {
       if (ret)
         internal_error();
       ret = node;
@@ -6138,10 +6138,9 @@ static Node *parse_typedef(Token **rest, Token *tok, Type *basety, VarAttr *attr
     if (vsc) {
       if (!vsc->type_def)
         error_tok(name, "redeclaration of '%.*s'", name->len, name->loc);
-      if (!is_compatible2(ty, vsc->type_def))
+      if (!is_compatible_q(ty, vsc->type_def, true))
         error_tok(name, "incompatible redeclaration");
-      if (is_vm_ty(ty) || is_vm_ty(vsc->type_def))
-        error_tok(name, "redefining typedef of variably-modified type");
+
       if (align > vsc->type_def->align)
         vsc->type_def = aligned_type(align, vsc->type_def);
     } else {
@@ -6526,7 +6525,7 @@ static void global_declaration(Token **rest, Token *tok, Type *basety, VarAttr *
     HashEntry *ent = hashmap_get_or_insert(&symbols, name->loc, name->len);
     Obj *var = ent->val;
     if (var) {
-      if (!is_compatible2(var->ty, ty))
+      if (!is_compatible_q(var->ty, ty, false))
         error_tok(name, "incompatible redeclaration");
       if ((!var->is_static && !!(attr->strg & SC_STATIC)) ||
           (var->is_static && !(attr->strg & (SC_STATIC | SC_EXTERN))))

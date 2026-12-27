@@ -162,6 +162,13 @@ int main(void) {
       static_assert( _Generic(&s2, struct S2 { unsigned i; } *:1, default: 0) );
     }
   }
+  {
+    struct S { enum E : char { A } *p; };
+    //SREJ struct S { char *p; };
+
+    typedef struct S { enum E : char { A } *p; } S2;
+    //SREJ typedef struct S { char *p; } S3;
+  }
 
   printf("OK\n");
 }

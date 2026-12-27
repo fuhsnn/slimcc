@@ -1085,7 +1085,7 @@ bool is_decay_ty(Type *ty);
 bool is_bitfield(Node *node);
 bool is_redundant_cast(Node *expr, Type *ty);
 bool is_compatible(Type *t1, Type *t2);
-bool is_compatible2(Type *t1, Type *t2);
+bool is_compatible_q(Type *t1, Type *t2, bool strict);
 bool is_record_compat(Type *t1, Type *t2, bool is_redecl);
 bool is_null_ptr_constant(Node *node);
 bool is_ptr(Type *ty);

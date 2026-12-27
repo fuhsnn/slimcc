@@ -232,7 +232,7 @@ static int fn1(int) { return 1; }
 typedef typeof(fn1) tydef_fn;
 //SREJ static tydef_fn tydef_fn_bad { return 1; }
 typedef int tydef_fn2(float);
-//SERJ static tydef_fn2 tydef_fn2_bad { return 1; }
+//SREJ static tydef_fn2 tydef_fn2_bad { return 1; }
 
 int main(void) {
   ASSERT(1, fn_macro());
