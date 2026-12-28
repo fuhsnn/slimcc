@@ -1103,6 +1103,7 @@ Type *get_func_ty(Node *node);
 Type *array_type(Type *base);
 Type *array_of(Type *base, int64_t size);
 Type *vla_of(Type *base, Node *expr, int64_t arr_len);
+Type *composite_type(Type *ty1, Type *ty2, Node **cond, Obj **cond_var);
 void array_setty(Type *ty, Type *base, int64_t size);
 void vla_setty(Type *ty, Node *size, int64_t arr_len);
 Type *new_type(TypeKind kind, int64_t size, int align);

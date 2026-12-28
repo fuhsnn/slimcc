@@ -735,28 +735,31 @@ static void int_promotion(Node **node) {
   }
 }
 
-static Type *cond_ptr_conv2(Type *ty1, Type *ty2, Node **cond, Obj **cond_var) {
+Type *composite_type(Type *ty1, Type *ty2, Node **cond, Obj **cond_var) {
   if (is_array(ty1)) {
-    Type *base = cond_ptr_conv2(ty1->base, ty2->base, cond, cond_var);
+    Type *base = composite_type(ty1->base, ty2->base, cond, cond_var);
     int64_t *len;
     if ((len = get_arr_len(ty1)) || (len = get_arr_len(ty2))) {
       if (base->kind == TY_VLA)
         return vla_of(base, NULL, *len);
       return array_of(base, *len);
     }
-    if (ty1->vla_len_expr || ty2->vla_len_expr)
-      return vla_cond_result_len(ty1, ty2, base, cond, cond_var);
-
+    if (ty1->vla_len_expr || ty2->vla_len_expr) {
+      if (cond)
+        return vla_cond_result_len(ty1, ty2, base, cond, cond_var);
+      internal_error();
+    }
     return array_of(base, -1);
   }
   if (ty1->kind == TY_PTR) {
     Type *newty = copy_type(ty1);
-    newty->base = cond_ptr_conv2(ty1->base, ty2->base, cond, cond_var);
+    newty->base = composite_type(ty1->base, ty2->base, cond, cond_var);
+    newty->qual |= ty2->qual;
     return newty;
   }
   if (ty1->kind == TY_FUNC) {
     Type *newty = copy_type(ty1);
-    newty->return_ty = cond_ptr_conv2(ty1->return_ty, ty2->return_ty, cond, cond_var);
+    newty->return_ty = composite_type(ty1->return_ty, ty2->return_ty, cond, cond_var);
     return newty;
   }
   return add_qual(ty2->qual, ty1, NULL);
@@ -779,7 +782,7 @@ static Type *cond_ptr_conv(Node **lhs, Node **rhs, Node **cond) {
       return pointer_to(add_qual(ty1->base->qual | ty2->base->qual, ty_void, NULL));
 
     if (is_compatible(ty1->base, ty2->base))
-      return pointer_to(cond_ptr_conv2(ty1->base, ty2->base, cond, &(Obj *){0}));
+      return pointer_to(composite_type(ty1->base, ty2->base, cond, &(Obj *){0}));
 
     return pointer_to(ty_void);
   }

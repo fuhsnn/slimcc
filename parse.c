@@ -6549,8 +6549,9 @@ static void global_declaration(Token **rest, Token *tok, Type *basety, VarAttr *
       if ((var->kind == OBJ_TLS) != !!(attr->strg & SC_THREAD))
         error_tok(name, "redeclaration with%s thread local",
                   var->kind == OBJ_TLS ? "out" : "");
-      if (var->ty->kind == TY_ARRAY && var->ty->size < 0)
-        var->ty = ty;
+
+      if (!scope->parent)
+        var->ty = composite_type(var->ty, ty, NULL, NULL);
     } else {
       var = ent->val = new_gvar(get_ident(&cc1_arena, name), ty);
       var->is_static = (attr->strg & SC_STATIC) || (attr->strg & SC_CONSTEXPR);
