@@ -1098,7 +1098,6 @@ Type *copy_type(Type *ty);
 Type *pointer_to(Type *base);
 Type *ptr_decay(Type *ty);
 void ptr_convert(Node **node);
-void unqual_rtn_ty(Type *ty, Token *tok);
 Type *func_type(TypeKind kind, Type *return_ty);
 Type *get_func_ty(Node *node);
 Type *array_type(Type *base);

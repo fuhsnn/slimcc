@@ -193,6 +193,9 @@ Type *new_derived_type(Type *newty, QualMask qual, Type *ty) {
 }
 
 Type *aligned_type(int align, Type *ty) {
+  if (!align || align == ty->align)
+    return ty;
+
   if (is_array(ty)) {
     Type *ret = copy_type(ty);
     ret->align = align;
@@ -596,20 +599,6 @@ void ptr_convert(Node **node) {
   Type *ty = ptr_decay(orig);
   if (ty != orig)
     *node = new_cast(*node, ty);
-}
-
-void unqual_rtn_ty(Type *ty, Token *tok) {
-  Type *return_ty = ty->return_ty;
-
-  if (is_decay_ty(return_ty))
-    error_tok(tok, "invalid function return type");
-
-  if (return_ty->qual) {
-    if (return_ty->origin->align != return_ty->align)
-      ty->return_ty = aligned_type(return_ty->align, return_ty->origin);
-    else
-      ty->return_ty = return_ty->origin;
-  }
 }
 
 Type *func_type(TypeKind kind, Type *return_ty) {

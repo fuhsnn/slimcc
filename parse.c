@@ -1426,7 +1426,10 @@ static Node *array_dimension(Token *tok, bool let_star) {
 
 static void array_dimension2(Type *ty, Token *tok, Node *expr) {
   Type *basety = ty->base;
-  if (basety->size < 0 || basety->kind == TY_VOID || basety->kind == TY_FUNC)
+  if (basety->kind == TY_VOID ||
+      basety->kind == TY_FUNC ||
+      basety->size < 0 ||
+      (basety->align > 1 && basety->size % basety->align != 0))
     error_tok(tok, "invalid array element type");
 
   if (!expr) {
@@ -1576,7 +1579,10 @@ static void declarator3(Type *basety, Type *ty, bool let_star, bool is_fndef) {
 
       declarator3(basety, ty->return_ty, let_star, false);
 
-      unqual_rtn_ty(ty, tok);
+      if (is_decay_ty(ty->return_ty))
+        error_tok(tok, "invalid function return type");
+
+      ty->return_ty = aligned_type(ty->return_ty->align, unqual(ty->return_ty));
       return;
     }
     if (ty->kind == TY_ARRAY_INCMP) {
@@ -6154,15 +6160,12 @@ static Node *parse_typedef(Token **rest, Token *tok, Type *basety, VarAttr *attr
       if (!is_compatible_q(ty, vsc->type_def, true))
         error_tok(name, "incompatible redeclaration");
 
-      if (align > vsc->type_def->align)
-        vsc->type_def = aligned_type(align, vsc->type_def);
+      vsc->type_def = aligned_type(MAX(align, vsc->type_def->align), vsc->type_def);
     } else {
-      vsc = ent->val = arena_calloc(fnctx ? &ast_arena : &cc1_arena, sizeof(VarScope));
-      if (align)
-        vsc->type_def = aligned_type(align, ty);
-      else
-        vsc->type_def = ty;
       chain_expr(&node, calc_vla(ty, tok));
+
+      vsc = ent->val = arena_calloc(fnctx ? &ast_arena : &cc1_arena, sizeof(VarScope));
+      vsc->type_def = aligned_type(align, ty);
     }
   }
   return node;
