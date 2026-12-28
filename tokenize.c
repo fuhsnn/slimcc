@@ -705,7 +705,7 @@ static Token *read_char_literal(const char *start) {
   bool is_multi = false;
   bool invalid = false;
   for (;;) {
-    if (*p == '\0')
+    if (*p == '\n' || *p == '\0')
       error_at(start, "unclosed character literal");
 
     uint32_t c, lim;
@@ -739,7 +739,8 @@ static Token *read_char_literal(const char *start) {
 static Token *read_unicode_char_literal(const char *start, const char *quote, Type *ty) {
   bool invalid = false;
   const char *p = quote + 1;
-  if (*p == '\0')
+
+  if (*p == '\n' || *p == '\0')
     error_at(start, "unclosed character literal");
 
   uint32_t c;
