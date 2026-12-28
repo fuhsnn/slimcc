@@ -149,6 +149,7 @@ void array_decay_with_qualifier(void) {
 }
 
 int main(int argc, char**argv) {
+  //SREJ { void(*restrict invalid_restrict_to_fnptr)(); }
 
   ASSERT(1, ({ char c; _Generic(c << 1, int:1 ); }) );
   ASSERT(1, ({ short s; _Generic(s >> 1, int:1 ); }) );
@@ -222,6 +223,8 @@ int main(int argc, char**argv) {
   ASSERT(1, ({ const int (*fn)(void); _Generic(fn, int(*)(void): 1);}));
 #endif
   ASSERT(1, ({ const int(*fn)(void); typeof(fn()) i; _Generic(&i, int *:1);}));
+  SASSERT(_Generic(int(*)(void), const int(*)(void):1, default: 0));
+
   ASSERT(1, ({ void (*fn)(const int); _Generic(fn, void(*)(int): 1);}));
 
   ASSERT(1, ({ const int i; _Generic(        i, int :1, const int: 2);}));
@@ -307,7 +310,7 @@ int main(int argc, char**argv) {
     static_assert(_Generic(typeof(*(0 ? ac : pv)), int const volatile: 1, default: 0));
   }
   {
-    //SREJ void(*restrict invalid_restrict_to_fnptr)();
+    static_assert(_Generic((1?(int(**)[2])0:(int(*const*)[])0), int(*const*)[2]:1));
   }
 
   printf("OK\n");
