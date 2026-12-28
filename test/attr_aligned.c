@@ -40,6 +40,16 @@ int main(int argc, char **argv) {
   ASSERT(4, (long)&g32[1] & 1023);
   ASSERT(4, (long)&g33[1] & 1023);
 
+  {
+    typedef max_align_t T [[gnu::aligned(8*alignof(max_align_t))]];
+    //SREJ typedef T at[17];
+    //SREJ T av[17];
+    ASSERT(0, (long)&(T){} & (8*alignof(max_align_t)-1));
+
+    typedef struct { char a,b,c; } S [[gnu::aligned(2)]];
+    //SREJ S arr[1];
+  }
+
   ASSERT(0, ({ A1 struct { int i; } x, y; (long)&y & 1023; }) );
   ASSERT(0, ({ struct A1 { int i; } x, y; (long)&y & 1023; }) );
   ASSERT(0, ({ struct { int i; } A1 x, y; (long)&y & 1023; }) );
