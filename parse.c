@@ -173,6 +173,7 @@ struct FuncContext {
   bool use_vla;
   bool dont_dealloc_vla;
   Token *defr_ctx;
+  Obj *str_cache;
 };
 
 typedef enum {
@@ -6066,10 +6067,17 @@ static Node *primary(Token **rest, Token *tok) {
   }
 
   if (tok->kind == TK_STR) {
+    *rest = tok->next;
+
+    if (fnctx && fnctx->str_cache && fnctx->str_cache->init_data == tok->str)
+      return new_var_node(fnctx->str_cache, tok);
+
     Obj *var = new_anon_gvar(tok->ty);
     var->init_data = tok->str;
     var->is_string_lit = true;
-    *rest = tok->next;
+
+    if (fnctx)
+      fnctx->str_cache = var;
     return new_var_node(var, tok);
   }
 

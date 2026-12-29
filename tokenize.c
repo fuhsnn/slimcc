@@ -597,8 +597,8 @@ static const char *string_literal_end(const char *p) {
 
 static Token *read_string_literal(const char *start, const char *quote, Type *ty) {
   const char *end = string_literal_end(quote + 1);
-  char *buf = calloc(1, end - quote);
-  int len = 0;
+  char *buf = malloc(end - quote);
+  int64_t len = 0;
   bool invalid = false;
 
   for (const char *p = quote + 1; p < end;) {
@@ -616,12 +616,27 @@ static Token *read_string_literal(const char *start, const char *quote, Type *ty
     }
     buf[len++] = *p++;
   }
+  buf[len++] = '\0';
+
   if (invalid) {
     free(buf);
     return new_token(TK_INVALID, start, end + 1);
   }
+
+  {
+    static char *cached_buf;
+    static int64_t cached_len;
+    if (cached_buf && cached_len == len && !memcmp(buf, cached_buf, len)) {
+      free(buf);
+      buf = cached_buf;
+    } else {
+      cached_buf = buf;
+      cached_len = len;
+    }
+  }
+
   Token *tok = new_token(TK_STR, start, end + 1);
-  tok->ty = array_of(ty, len + 1);
+  tok->ty = array_of(ty, len);
   tok->str = buf;
   return tok;
 }
