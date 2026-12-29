@@ -54,11 +54,16 @@ int fn4(int i){
 int vm_ptr_arith(int i) {
   extern int ext_fn1(int), ext_fn2(int);
 
-  void *p = ext_fn1(i) + ({ volatile int j = i * 11; (char(*)[j])0; });
-  ASSERT(1, (void*)99 == p);
+  ASSERT(99, (intptr_t)(ext_fn1(i) + ({ int j = i * 11; (char(*)[j])0; })));
+  ASSERT(42, (intptr_t)(({ int j = i + 4; (char(*)[j])0; }) + ext_fn2(i * 2)));
 
-  void *q = ({ volatile int j = i + 4; (char(*)[j])0; }) + ext_fn2(i * 2);
-  ASSERT(1, (void*)42 == q);
+  {
+    int ef[3] = {};
+    int *ip = ef;
+
+    ASSERT(21, (intptr_t)((*ip++=3) + (char(*)[*ip++=7])0));
+    ASSERT(370, ef[0] * 100 + ef[1] * 10 + ef[2]);
+  }
   return 1;
 }
 

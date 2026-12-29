@@ -1902,11 +1902,13 @@ static Node *vla_size(Type *ty, Token *tok) {
 }
 
 static Node *ptr_base_size(Type *ty, Token *tok) {
-  if (ty->base->kind == TY_VLA)
-    return vla_size(ty->base, tok);
-  if (ty->base->size < 0)
+  Type *basety = ty->base;
+
+  if (basety->kind == TY_VLA)
+    return vla_size(basety, tok);
+  if (basety->size < 0)
     error_tok(tok, "pointer has incomplete type");
-  return new_size_t(ty->base->size, tok);
+  return new_size_t(basety->size, tok);
 }
 
 static Node *calc_vla(Type *ty, Token *tok) {
@@ -4978,9 +4980,13 @@ static Node *new_add(Node *lhs, Node *rhs, Token *tok) {
 
   if (int_or_trunc_bitint(&lhs, false) && rhs->ty->base) {
     Node *sz = ptr_base_size(rhs->ty, tok);
-    if (rhs->ty->base->kind == TY_VLA) {
-      lhs = new_binary(ND_MUL, sz, lhs, tok);
-      return new_binary(ND_ADD, rhs, lhs, tok);
+
+    if (rhs->ty->base->kind == TY_VLA && eval_scope == EVCTX_LOCAL) {
+      Obj *tmp = new_lvar(lhs->ty);
+      Node *n = new_binary(ND_ASSIGN, new_var_node(tmp, tok), lhs, tok);
+      sz = new_binary(ND_MUL, sz, new_var_node(tmp, tok), tok);
+      chain_expr(&n, new_binary(ND_ADD, rhs, sz, tok));
+      return n;
     }
     lhs = new_binary(ND_MUL, lhs, sz, tok);
     return new_binary(ND_ADD, lhs, rhs, tok);
