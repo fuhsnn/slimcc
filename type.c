@@ -629,9 +629,14 @@ Type *array_type(Type *base) {
 
 void array_setty(Type *ty, Type *base, int64_t len) {
   ty->kind = TY_ARRAY;
-  ty->size = base->size * len;
   ty->align = base->align;
-  ty->array_len = len;
+
+  if (len >= 0) {
+    ty->array_len = len;
+    ty->size = base->size * len;
+  } else {
+    ty->size = ty->array_len = -1;
+  }
 }
 
 Type *array_of(Type *base, int64_t len) {
