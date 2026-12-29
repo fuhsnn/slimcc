@@ -2568,13 +2568,12 @@ static void create_lvar_init(Node **cur, Initializer *init, InitDesg *desg, Toke
 
     Node *n = new_binary(ND_ASSIGN, init_desg_expr(desg, tok), new_var_node(var, tok), tok);
     add_type(n->m.lhs);
-    add_type(n->m.rhs);
-    n->ty = ty_void;
 
     // non-static struct with flexible array member, supported as extension
     if (n->m.lhs->ty->size < 0)
       n->m.lhs->ty = init->ty;
 
+    add_type(n);
     (*cur) = (*cur)->next = n;
     return;
   }
