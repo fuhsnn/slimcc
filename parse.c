@@ -486,7 +486,7 @@ Node *new_cast(Node *expr, Type *ty) {
   if (invalid_cast(expr, ty))
     error_tok(expr->tok, "invalid cast");
 
-  Node tmp_node = {.kind = ND_CAST, .tok = expr->tok, .m.lhs = expr, .ty = ty};
+  Node tmp_node = {.kind = ND_CAST, .tok = expr->tok, .cast.op = expr, .ty = ty};
   if (opt_optimize) {
     int64_t val = 0;
     if (is_integer(ty) && is_const_expr_strict(&tmp_node, &val)) {
@@ -3875,21 +3875,23 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     return eval(rhs);
   }
   case ND_CAST: {
-    if (lhs->ty->kind == TY_BITINT) {
-      BitBuf *data = eval_bitint(lhs);
+    Node *op = node->cast.op;
+
+    if (op->ty->kind == TY_BITINT) {
+      BitBuf *data = eval_bitint(op);
       if (eval_recover && *eval_recover)
         return 0;
 
       if (ty->kind == TY_BOOL) {
-        bool res = eval_bitint_to_bool(lhs->ty->bit_cnt, data);
+        bool res = eval_bitint_to_bool(op->ty->bit_cnt, data);
         free(data);
         return res;
       }
       int64_t ival = data->as64;
       free(data);
-      if (lhs->ty->bit_cnt < ty->size * 8) {
-        int shft = 64 - lhs->ty->bit_cnt;
-        if (lhs->ty->is_unsigned)
+      if (op->ty->bit_cnt < ty->size * 8) {
+        int shft = 64 - op->ty->bit_cnt;
+        if (op->ty->is_unsigned)
           ival = ((uint64_t)ival << shft) >> shft;
         else
           ival = (int64_t)((uint64_t)ival << shft) >> shft;
@@ -3897,15 +3899,15 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
       return eval_sign_extend(ty, ival);
     }
 
-    if (is_flonum(lhs->ty))
+    if (is_flonum(op->ty))
       return eval_fp_int_cast(node);
 
     if (ty->kind == TY_BOOL && !eval_strict) {
-      Node *n = lhs;
+      Node *n = op;
       while (n->kind == ND_CAST &&
              n->ty->size == 8 &&
              (n->ty->kind == TY_PTR || is_integer(n->ty)))
-        n = n->m.lhs;
+        n = n->cast.op;
 
       Obj *var = NULL;
       if (n->kind == ND_ADDR && n->m.lhs->kind == ND_VAR)
@@ -3917,7 +3919,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
         return 1;
     }
 
-    int64_t val = eval2(lhs, ctx);
+    int64_t val = eval2(op, ctx);
     if (ty->kind == TY_BOOL)
       return !!val;
     if (is_integer(ty))
@@ -4233,8 +4235,8 @@ static void build_math_constant(Node *node, FPVal *fval) {
 }
 
 void eval_fp(Node *node, FPVal *fval) {
-  while (node->kind == ND_CAST && node->ty->kind == node->m.lhs->ty->kind)
-    node = node->m.lhs;
+  while (node->kind == ND_CAST && node->ty->kind == node->cast.op->ty->kind)
+    node = node->cast.op;
 
   if (node->kind == ND_NUM && node->num.constant) {
     if (fval)
@@ -4273,7 +4275,7 @@ static int64_t eval_fp_int_cast(Node *node) {
     feholdexcept(&prv);
 #endif
 
-  long_double_t fval = eval_double2(node->m.lhs);
+  long_double_t fval = eval_double2(node->cast.op);
 
   int64_t val;
   if (node->ty->kind == TY_BOOL)
@@ -4298,10 +4300,10 @@ static BitBuf *eval_fp_bitint_cast(Node *node) {
     feholdexcept(&prv);
 #endif
 
-  long_double_t fval = eval_double2(node->m.lhs);
+  long_double_t fval = eval_double2(node->cast.op);
 
   BitBuf *val = malloc(bitint_buffer_size(node->ty));
-  switch (node->m.lhs->ty->kind) {
+  switch (node->cast.op->ty->kind) {
   case TY_FLOAT:
     eval_bitint_fromf32(node->ty->bit_cnt, val, node->ty->is_unsigned, fval);
     break;
@@ -4363,32 +4365,34 @@ static long_double_t eval_double2(Node *node) {
     }
     return cond ? eval_double2(node->ctrl.then) : eval_double2(node->ctrl.els);
   }
-  case ND_CAST:
-    if (is_flonum(lhs->ty))
-      return eval_fp_cast(eval_double2(lhs), ty);
+  case ND_CAST: {
+    Node *op = node->cast.op;
 
-    if (is_integer(lhs->ty)) {
-      int64_t val = eval(lhs);
-      if (lhs->ty->size == 8 && lhs->ty->is_unsigned)
+    if (is_flonum(op->ty))
+      return eval_fp_cast(eval_double2(op), ty);
+
+    if (is_integer(op->ty)) {
+      int64_t val = eval(op);
+      if (op->ty->size == 8 && op->ty->is_unsigned)
         return eval_fp_cast((uint64_t)val, ty);
       return eval_fp_cast(val, ty);
     }
 
-    if (lhs->ty->kind == TY_BITINT) {
-      BitBuf *val = eval_bitint(lhs);
+    if (op->ty->kind == TY_BITINT) {
+      BitBuf *val = eval_bitint(op);
       if (eval_recover && *eval_recover)
         return 0;
 
       long_double_t fval;
       switch (ty->kind) {
       case TY_FLOAT:
-        fval = eval_bitint_tof32(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        fval = eval_bitint_tof32(op->ty->bit_cnt, val, op->ty->is_unsigned);
         break;
       case TY_DOUBLE:
-        fval = eval_bitint_tof64(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        fval = eval_bitint_tof64(op->ty->bit_cnt, val, op->ty->is_unsigned);
         break;
       case TY_LDOUBLE:
-        fval = eval_bitint_tof80(lhs->ty->bit_cnt, val, lhs->ty->is_unsigned);
+        fval = eval_bitint_tof80(op->ty->bit_cnt, val, op->ty->is_unsigned);
         break;
       default: internal_error();
       }
@@ -4397,6 +4401,7 @@ static long_double_t eval_double2(Node *node) {
     }
 
     internal_error();
+  }
   case ND_NUM:
     if (node->num.constant) {
       FPVal fval = {0};
@@ -4500,31 +4505,34 @@ static BitBuf *eval_bitint(Node *node) {
     }
     return cond ? eval_bitint(node->ctrl.then) : eval_bitint(node->ctrl.els);
   }
-  case ND_CAST:
-    if (lhs->ty->kind == TY_BITINT) {
-      BitBuf *val = eval_bitint(lhs);
+  case ND_CAST: {
+    Node *op = node->cast.op;
+
+    if (op->ty->kind == TY_BITINT) {
+      BitBuf *val = eval_bitint(op);
       if (eval_recover && *eval_recover)
         return NULL;
 
       val = realloc(val, bitint_buffer_size(ty));
-      if (ty->bit_cnt > lhs->ty->bit_cnt)
-        eval_bitint_sign_ext(lhs->ty->bit_cnt, val, ty->bit_cnt, lhs->ty->is_unsigned);
+      if (ty->bit_cnt > op->ty->bit_cnt)
+        eval_bitint_sign_ext(op->ty->bit_cnt, val, ty->bit_cnt, op->ty->is_unsigned);
       return val;
     }
 
-    if (is_integer(lhs->ty)) {
+    if (is_integer(op->ty)) {
       BitBuf *val = malloc(bitint_buffer_size(ty));
-      val->as64 = eval(lhs);
+      val->as64 = eval(op);
 
-      if (ty->bit_cnt > lhs->ty->size * 8)
-        eval_bitint_sign_ext(lhs->ty->size * 8, val, ty->bit_cnt, lhs->ty->is_unsigned);
+      if (ty->bit_cnt > op->ty->size * 8)
+        eval_bitint_sign_ext(op->ty->size * 8, val, ty->bit_cnt, op->ty->is_unsigned);
       return val;
     }
 
-    if (is_flonum(lhs->ty))
+    if (is_flonum(op->ty))
       return eval_fp_bitint_cast(node);
 
     internal_error();
+  }
   case ND_NUM: {
     BitBuf *val = malloc(bitint_buffer_size(ty));
     memcpy(val, node->num.bitint_data, ty->size);

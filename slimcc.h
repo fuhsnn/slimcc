@@ -762,6 +762,11 @@ struct Node {
     Member *member;
   } m;
 
+  // Cast
+  struct {
+    Node *op;
+  } cast;
+
   // Numeric literal
   struct {
     int64_t val;

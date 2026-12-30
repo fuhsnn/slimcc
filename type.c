@@ -370,7 +370,7 @@ bool is_redundant_cast(Node *expr, Type *ty) {
     return false;
 
   Type *ty2 = expr->ty;
-  Type *ty3 = expr->m.lhs->ty;
+  Type *ty3 = expr->cast.op->ty;
   int sz = ty->size;
   int sz2 = ty2->size;
   int sz3 = ty3->size;
@@ -694,7 +694,7 @@ bool is_null_ptr_constant(Node *node) {
       node->ty->kind == TY_PTR &&
       node->ty->base->kind == TY_VOID &&
       !node->ty->base->qual)
-    node = node->m.lhs;
+    node = node->cast.op;
 
   if (node->ty->kind == TY_BITINT)
     return is_const_zero_bitint(node);
