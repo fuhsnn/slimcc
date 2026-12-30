@@ -548,6 +548,15 @@ static Node *cond_cast(Node *expr) {
   case ND_NOT:    return expr;
   }
   ptr_convert(&expr);
+
+  if (is_flonum(expr->ty)) {
+    Node *n = new_node(ND_CAST, expr->tok);
+    n->ty = ty_bool;
+    n->cast.op = expr;
+    n->cast.is_fpcond = true;
+    return n;
+  }
+
   return new_cast(expr, ty_bool);
 }
 
@@ -3784,6 +3793,60 @@ static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t 
   return true;
 }
 
+static bool is_ice_cast(Node *node) {
+  return is_int_class(node->cast.op->ty) ||
+         (node->cast.op->kind == ND_NUM && !node->cast.is_fpcond);
+}
+
+static bool eval_uneval_strict(Node *node) {
+  if (eval_recover && *eval_recover)
+    return 0;
+
+  switch (node->kind) {
+  case ND_COMMA:
+    if (opt_std < STD_C99)
+      return eval_error(node);
+  case ND_ADD:
+  case ND_SUB:
+  case ND_MUL:
+  case ND_DIV:
+  case ND_REM:
+  case ND_BITAND:
+  case ND_BITOR:
+  case ND_BITXOR:
+  case ND_SHL:
+  case ND_SAR:
+  case ND_SHR:
+  case ND_EQ:
+  case ND_NE:
+  case ND_LT:
+  case ND_LE:
+  case ND_GT:
+  case ND_GE:
+  case ND_LOGAND:
+  case ND_LOGOR:
+    return eval_uneval_strict(node->m.lhs) && eval_uneval_strict(node->m.rhs);
+  case ND_POS:
+  case ND_NEG:
+  case ND_NOT:
+  case ND_BITNOT: {
+    return eval_uneval_strict(node->m.lhs);
+  }
+  case ND_COND:
+    return eval_uneval_strict(node->ctrl.cond) &&
+           eval_uneval_strict(node->ctrl.then) &&
+           eval_uneval_strict(node->ctrl.els);
+  case ND_CAST:
+    if (is_ice_cast(node))
+      return eval_uneval_strict(node->cast.op);
+    return eval_error(node);
+  case ND_NUM: {
+    return true;
+  }
+  }
+  return eval_error(node);
+}
+
 static int64_t eval(Node *node) {
   return eval2(node, &(EvalContext){.kind = EV_CONST});
 }
@@ -3871,40 +3934,38 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   case ND_LT:
   case ND_LE:
   case ND_GT:
-  case ND_GE: {
-    return eval_cmp(node);
-  }
-  case ND_COND: {
-    bool cond = eval(node->ctrl.cond);
-    if (eval_strict) {
-      int64_t lval = eval(node->ctrl.then);
-      int64_t rval = eval(node->ctrl.els);
-      return cond ? lval : rval;
-    }
-    return cond ? eval2(node->ctrl.then, ctx) : eval2(node->ctrl.els, ctx);
-  }
+  case ND_GE:     return eval_cmp(node);
   case ND_NOT:    return !eval(lhs);
   case ND_BITNOT: return eval_sign_extend(ty, ~eval(lhs));
-  case ND_LOGAND: {
-    int64_t lval = eval(lhs);
-    if (!lval) {
+  case ND_LOGAND:
+    if (!eval(lhs)) {
       if (eval_strict)
-        eval(rhs);
+        eval_uneval_strict(rhs);
       return 0;
     }
     return eval(rhs);
-  }
-  case ND_LOGOR: {
-    int64_t lval = eval(lhs);
-    if (lval) {
+  case ND_LOGOR:
+    if (eval(lhs)) {
       if (eval_strict)
-        eval(rhs);
+        eval_uneval_strict(rhs);
       return 1;
     }
     return eval(rhs);
-  }
+  case ND_COND:
+    if (eval(node->ctrl.cond)) {
+      if (eval_strict)
+        eval_uneval_strict(node->ctrl.els);
+      return eval2(node->ctrl.then, ctx);
+    } else {
+      if (eval_strict)
+        eval_uneval_strict(node->ctrl.then);
+      return eval2(node->ctrl.els, ctx);
+    }
   case ND_CAST: {
     Node *op = node->cast.op;
+
+    if (eval_strict && !is_ice_cast(node))
+      return eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
       BitBuf *data = eval_bitint(op);
@@ -3931,7 +3992,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     if (is_flonum(op->ty))
       return eval_fp_int_cast(node);
 
-    if (ty->kind == TY_BOOL && !eval_strict) {
+    if (ty->kind == TY_BOOL) {
       Node *n = op;
       while (n->kind == ND_CAST &&
              n->ty->size == 8 &&
@@ -4379,21 +4440,15 @@ static long_double_t eval_double2(Node *node) {
   Node *rhs = node->m.rhs;
 
   switch (node->kind) {
-  case ND_ADD:  return eval_fp_cast(eval_double2(lhs) + eval_double2(rhs), ty);
-  case ND_SUB:  return eval_fp_cast(eval_double2(lhs) - eval_double2(rhs), ty);
-  case ND_MUL:  return eval_fp_cast(eval_double2(lhs) * eval_double2(rhs), ty);
-  case ND_DIV:  return eval_fp_cast(eval_double2(lhs) / eval_double2(rhs), ty);
-  case ND_POS:  return eval_double2(lhs);
-  case ND_NEG:  return -eval_double2(lhs);
-  case ND_COND: {
-    bool cond = eval(node->ctrl.cond);
-    if (eval_strict) {
-      long_double_t lval = eval_double2(node->ctrl.then);
-      long_double_t rval = eval_double2(node->ctrl.els);
-      return cond ? lval : rval;
-    }
-    return cond ? eval_double2(node->ctrl.then) : eval_double2(node->ctrl.els);
-  }
+  case ND_ADD: return eval_fp_cast(eval_double2(lhs) + eval_double2(rhs), ty);
+  case ND_SUB: return eval_fp_cast(eval_double2(lhs) - eval_double2(rhs), ty);
+  case ND_MUL: return eval_fp_cast(eval_double2(lhs) * eval_double2(rhs), ty);
+  case ND_DIV: return eval_fp_cast(eval_double2(lhs) / eval_double2(rhs), ty);
+  case ND_POS: return eval_double2(lhs);
+  case ND_NEG: return -eval_double2(lhs);
+  case ND_COND:
+    return eval(node->ctrl.cond) ? eval_double2(node->ctrl.then)
+                                 : eval_double2(node->ctrl.els);
   case ND_CAST: {
     Node *op = node->cast.op;
 
@@ -4525,17 +4580,21 @@ static BitBuf *eval_bitint(Node *node) {
     }
     return val;
   }
-  case ND_COND: {
-    bool cond = eval(node->ctrl.cond);
-    if (eval_strict) {
-      BitBuf *lval = eval_bitint(node->ctrl.then);
-      BitBuf *rval = eval_bitint(node->ctrl.els);
-      return cond ? (free(rval), lval) : (free(lval), rval);
+  case ND_COND:
+    if (eval(node->ctrl.cond)) {
+      if (eval_strict)
+        eval_uneval_strict(node->ctrl.els);
+      return eval_bitint(node->ctrl.then);
+    } else {
+      if (eval_strict)
+        eval_uneval_strict(node->ctrl.then);
+      return eval_bitint(node->ctrl.els);
     }
-    return cond ? eval_bitint(node->ctrl.then) : eval_bitint(node->ctrl.els);
-  }
   case ND_CAST: {
     Node *op = node->cast.op;
+
+    if (eval_strict && !is_ice_cast(node))
+      return (void *)eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
       BitBuf *val = eval_bitint(op);

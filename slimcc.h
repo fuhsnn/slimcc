@@ -765,6 +765,7 @@ struct Node {
   // Cast
   struct {
     Node *op;
+    bool is_fpcond;
   } cast;
 
   // Numeric literal
