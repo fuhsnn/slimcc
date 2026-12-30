@@ -318,11 +318,11 @@ static bool use_rip(Obj *var) {
 
 static Node *skip_gp_cast(Node *node) {
   while (node->kind == ND_CAST &&
-         node->ty->size == node->m.lhs->ty->size &&
+         node->ty->size == node->cast.op->ty->size &&
          node->ty->kind != TY_BOOL &&
          is_gp_ty(node->ty) &&
-         is_gp_ty(node->m.lhs->ty))
-    node = node->m.lhs;
+         is_gp_ty(node->cast.op->ty))
+    node = node->cast.op;
 
   return node;
 }
@@ -356,7 +356,7 @@ static bool is_memop_ptr(Node *node, char *ofs, const char **ptr) {
     return eval_memop(node->m.lhs, ofs, ptr, true, true);
 
   if (node->kind == ND_CAST && node->ty->kind == TY_PTR)
-    node = node->m.lhs;
+    node = node->cast.op;
   if (node->ty->kind == TY_ARRAY || node->ty->kind == TY_FUNC)
     return eval_memop(node, ofs, ptr, true, true);
 
@@ -377,8 +377,10 @@ static bool has_memop(Node *node) {
   return is_memop(node, ofs, &ptr, true);
 }
 
-static bool is_int_to_int_cast(Node *node) {
-  return node->kind == ND_CAST && is_integer(node->ty) && is_integer(node->m.lhs->ty);
+static Node *is_int_to_int_cast(Node *node) {
+  if (node->kind == ND_CAST && is_integer(node->ty) && is_integer(node->cast.op->ty))
+    return node->cast.op;
+  return NULL;
 }
 
 static bool has_defr(Node *node) {
@@ -1402,13 +1404,15 @@ static void gen_cast_tobitint(Type *to_ty, Type *from_ty, int32_t from_bits) {
 }
 
 static void gen_cast(Node *node) {
+  Node *op = node->cast.op;
+
   if (node->ty->kind == TY_BOOL) {
-    gen_cmp_zero(node->m.lhs, ND_NE);
+    gen_cmp_zero(op, ND_NE);
     return;
   }
-  gen_expr(node->m.lhs);
+  gen_expr(op);
 
-  Type *from_ty = node->m.lhs->ty;
+  Type *from_ty = op->ty;
   Type *to_ty = node->ty;
 
   if (to_ty->kind == TY_VOID)
@@ -2040,9 +2044,9 @@ static void gen_cond(Node *node, bool jump_cond, const char *jump_label) {
 
     if (node->kind == ND_CAST &&
         node->ty->kind == TY_BOOL &&
-        node->m.lhs->ty->kind != TY_BITINT) {
-      Node zero = {.kind = ND_NUM, .ty = node->m.lhs->ty, .tok = node->tok};
-      Node expr = {.kind = ND_NE, .m.lhs = node->m.lhs, .m.rhs = &zero, .tok = node->tok};
+        node->cast.op->ty->kind != TY_BITINT) {
+      Node zero = {.kind = ND_NUM, .ty = node->cast.op->ty, .tok = node->tok};
+      Node expr = {.kind = ND_NE, .m.lhs = node->cast.op, .m.rhs = &zero, .tok = node->tok};
       add_type(&expr);
       gen_cond(&expr, jump_cond, jump_label);
       return;
@@ -3096,10 +3100,13 @@ static bool gen_void_assign2(Node *node) {
 
   char sofs[STRBUF_SZ];
   const char *sptr;
-  if (is_memop(rhs, sofs, &sptr, true) || (is_int_to_int_cast(rhs) &&
-                                           lhs->ty->size <= rhs->m.lhs->ty->size &&
-                                           lhs->ty->kind != TY_BOOL &&
-                                           is_memop(rhs->m.lhs, sofs, &sptr, true))) {
+
+  Node *op = is_int_to_int_cast(rhs);
+  if ((op &&
+       lhs->ty->size <= op->ty->size &&
+       lhs->ty->kind != TY_BOOL &&
+       is_memop(op, sofs, &sptr, true)) ||
+      is_memop(rhs, sofs, &sptr, true)) {
     char dofs[STRBUF_SZ];
     const char *dptr;
     if (is_memop(lhs, dofs, &dptr, false)) {
@@ -3145,9 +3152,12 @@ static bool gen_void_expr2(Node *node) {
   case ND_ADDR:
   case ND_DEREF:
   case ND_NOT:
-  case ND_BITNOT:
-  case ND_CAST: {
+  case ND_BITNOT: {
     gen_void_expr(node->m.lhs);
+    return true;
+  }
+  case ND_CAST: {
+    gen_void_expr(node->cast.op);
     return true;
   }
   case ND_ADD:
@@ -3513,30 +3523,30 @@ static bool gen_arith_opt_gp2(NodeKind kind, int sz, Node *lhs, Node *rhs, int p
       return true;
     }
     break;
-  case 2:
-    if (is_int_to_int_cast(rhs) &&
-        is_memop(rhs->m.lhs, ofs, &ptr, true) &&
-        sz <= rhs->m.lhs->ty->size) {
+  case 2: {
+    Node *op = is_int_to_int_cast(rhs);
+    if (op && is_memop(op, ofs, &ptr, true) && sz <= op->ty->size) {
       gen_expr(lhs);
       Printftn("%s %s(%s), %s", arith_ins(kind), ofs, ptr, ax);
       return true;
     }
     break;
-  case 3:
-    if (is_int_to_int_cast(rhs) &&
-        is_memop(rhs->m.lhs, ofs, &ptr, true) &&
-        sz > rhs->m.lhs->ty->size) {
+  }
+  case 3: {
+    Node *op = is_int_to_int_cast(rhs);
+    if (op && is_memop(op, ofs, &ptr, true) && sz > op->ty->size) {
       gen_expr(lhs);
 
-      if (!rhs->m.lhs->ty->is_unsigned && sz == 8)
-        load_extend_int64(rhs->m.lhs->ty, ofs, ptr, "%rdx");
+      if (!op->ty->is_unsigned && sz == 8)
+        load_extend_int64(op->ty, ofs, ptr, "%rdx");
       else
-        load_extend_int(rhs->m.lhs->ty, ofs, ptr, "%edx");
+        load_extend_int(op->ty, ofs, ptr, "%edx");
 
       Printftn("%s %s, %s", arith_ins(kind), reg_dx(sz), ax);
       return true;
     }
     break;
+  }
   }
   return false;
 }
@@ -3659,7 +3669,7 @@ static bool gen_arith_opt_fp(Node *node) {
 static bool gen_load_opt_gp(Node *node, Reg r) {
   char ofs[STRBUF_SZ];
   const char *ptr;
-  Node *lhs = node->m.lhs;
+
   Type *ty = node->ty;
   bool gen = (r != REG_X64_NULL);
 
@@ -3673,16 +3683,17 @@ static bool gen_load_opt_gp(Node *node, Reg r) {
     return true;
   }
 
-  if (is_int_to_int_cast(node) && is_memop(lhs, ofs, &ptr, true)) {
-    if (ty->size > lhs->ty->size) {
-      if (!lhs->ty->is_unsigned && ty->size == 8) {
+  Node *op = is_int_to_int_cast(node);
+  if (op && is_memop(op, ofs, &ptr, true)) {
+    if (ty->size > op->ty->size) {
+      if (!op->ty->is_unsigned && ty->size == 8) {
         if (gen)
-          load_extend_int64(lhs->ty, ofs, ptr, regs[r][3]);
+          load_extend_int64(op->ty, ofs, ptr, regs[r][3]);
         return true;
       }
-      if (!(ty->size == 2 && ty->is_unsigned && !lhs->ty->is_unsigned)) {
+      if (!(ty->size == 2 && ty->is_unsigned && !op->ty->is_unsigned)) {
         if (gen)
-          load_extend_int(lhs->ty, ofs, ptr, regs[r][2]);
+          load_extend_int(op->ty, ofs, ptr, regs[r][2]);
         return true;
       }
     } else if (ty->kind != TY_BOOL) {
@@ -3696,16 +3707,19 @@ static bool gen_load_opt_gp(Node *node, Reg r) {
 
 static void gen_deref_opt(Node *node, int64_t *ofs) {
   int64_t accum = 0;
-  for (;; node = node->m.lhs) {
-    if (node->kind == ND_CAST && node->ty->base && node->m.lhs->ty->base)
+  for (;;) {
+    if (node->kind == ND_CAST && node->ty->base && node->cast.op->ty->base) {
+      node = node->cast.op;
       continue;
-
+    }
     if (node->ty->kind == TY_ARRAY) {
-      if (node->kind == ND_DEREF)
+      if (node->kind == ND_DEREF) {
+        node = node->m.lhs;
         continue;
-
+      }
       if (node->kind == ND_MEMBER) {
         accum += node->m.member->offset;
+        node = node->m.lhs;
         continue;
       }
     }
@@ -3714,10 +3728,12 @@ static void gen_deref_opt(Node *node, int64_t *ofs) {
       int64_t val;
       if (node->kind == ND_ADD && is_const_expr(node->m.rhs, &val)) {
         accum += val;
+        node = node->m.lhs;
         continue;
       }
       if (node->kind == ND_SUB && is_const_expr(node->m.rhs, &val)) {
         accum -= val;
+        node = node->m.lhs;
         continue;
       }
     }
@@ -3779,9 +3795,11 @@ static Node *bool_expr_opt(Node *node, bool *flip, bool *is_void) {
       boolexpr = node;
       boolexpr_has_not = has_not;
     }
-    if (!(node->kind == ND_CAST && is_gp_ty(node->ty)))
-      break;
-    node = node->m.lhs;
+    if (node->kind == ND_CAST && is_gp_ty(node->ty)) {
+      node = node->cast.op;
+      continue;
+    }
+    break;
   }
   if (boolexpr) {
     *flip = boolexpr_has_not;
@@ -3817,7 +3835,7 @@ static bool gen_bool_opt(Node *node) {
     return true;
   }
   if (node->kind == ND_CAST && node->ty->kind == TY_BOOL) {
-    gen_cmp_zero(node->m.lhs, flip ? ND_EQ : ND_NE);
+    gen_cmp_zero(node->cast.op, flip ? ND_EQ : ND_NE);
     return true;
   }
   gen_expr(node);
@@ -4056,22 +4074,23 @@ static bool gen_expr_opt(Node *node) {
     }
   }
 
-  if (is_int_to_int_cast(node)) {
-    if (ty->size == 4 && lhs->ty->size == 8) {
-      if (gen_arith_opt_gp(lhs, ty->size))
+  Node *op = is_int_to_int_cast(node);
+  if (op) {
+    if (ty->size == 4 && op->ty->size == 8) {
+      if (gen_arith_opt_gp(op, ty->size))
         return true;
     }
-    if (lhs->kind == ND_VAR && ty->size == 8 && ty->size >= lhs->ty->size) {
-      gen_addr(lhs);
-      if (!lhs->ty->is_unsigned && ty->size > lhs->ty->size)
-        load_extend_int64(lhs->ty, "0", "%rax", "%rax");
+    if (op->kind == ND_VAR && ty->size == 8 && ty->size >= op->ty->size) {
+      gen_addr(op);
+      if (!op->ty->is_unsigned && ty->size > op->ty->size)
+        load_extend_int64(op->ty, "0", "%rax", "%rax");
       else
-        load_extend_int(lhs->ty, "0", "%rax", regop_ax(lhs->ty));
+        load_extend_int(op->ty, "0", "%rax", regop_ax(op->ty));
       return true;
     }
-    if (lhs->kind == ND_DEREF && ty->size == lhs->ty->size && ty->kind != TY_BOOL) {
+    if (op->kind == ND_DEREF && ty->size == op->ty->size && ty->kind != TY_BOOL) {
       int64_t ofs;
-      gen_deref_opt(lhs->m.lhs, &ofs);
+      gen_deref_opt(op->m.lhs, &ofs);
       imm_load(ty, ofs);
       return true;
     }
