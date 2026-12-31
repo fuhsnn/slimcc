@@ -486,23 +486,14 @@ Node *new_cast(Node *expr, Type *ty) {
   if (invalid_cast(expr, ty))
     error_tok(expr->tok, "invalid cast");
 
-  Node tmp_node = {.kind = ND_CAST, .tok = expr->tok, .cast.op = expr, .ty = ty};
-  if (opt_optimize) {
-    int64_t val = 0;
-    if (is_integer(ty) && is_const_expr_strict(&tmp_node, &val)) {
-      expr->kind = ND_NUM;
-      expr->num.val = val;
-      expr->ty = ty;
-      return expr;
-    }
-
-    if (is_redundant_cast(expr, ty)) {
-      expr->ty = ty;
-      return expr;
-    }
+  if (opt_optimize && is_redundant_cast(expr, ty)) {
+    expr->ty = ty;
+    return expr;
   }
-  Node *node = arena_malloc(&ast_arena, sizeof(Node));
-  *node = tmp_node;
+
+  Node *node = new_node(ND_CAST, expr->tok);
+  node->cast.op = expr;
+  node->ty = ty;
   return node;
 }
 
