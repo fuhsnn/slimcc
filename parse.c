@@ -479,30 +479,59 @@ static bool invalid_cast(Node *node, Type *to) {
   return false;
 }
 
+static bool fold_int_cast(Node *expr, Type *ty) {
+  Type *ty3;
+  if (is_integer(ty3 = expr->cast.op->ty)) {
+    Type *ty2 = expr->ty;
+    int sz = ty->size;
+    int sz2 = ty2->size;
+    int sz3 = ty3->size;
+
+    if (ty3->kind == TY_BOOL)
+      return true;
+    if (ty2->kind == TY_BOOL)
+      return false;
+    if (ty->kind == TY_BOOL)
+      return sz2 >= sz3;
+
+    if (sz <= sz3)
+      return sz <= sz2;
+    if (sz <= sz2)
+      return true;
+    if (sz2 == sz3)
+      return ty3->is_unsigned == ty2->is_unsigned;
+    if (sz2 > sz3)
+      return ty3->is_unsigned || !ty2->is_unsigned;
+  }
+  return false;
+}
+
 Node *new_cast(Node *expr, Type *ty) {
   add_type(expr);
   ty = unqual(ty);
 
-  if (invalid_cast(expr, ty))
+  if (is_integer(ty) && is_integer(expr->ty)) {
+    if (opt_optimize) {
+      if (expr->kind == ND_NUM) {
+        if (ty->kind == TY_BOOL)
+          expr->num.val = !!expr->num.val;
+        else
+          expr->num.val = eval_sign_extend(ty, expr->num.val);
+        expr->ty = ty;
+        return expr;
+      }
+      if (expr->kind == ND_CAST && fold_int_cast(expr, ty)) {
+        expr->ty = ty;
+        return expr;
+      }
+    }
+  } else if (invalid_cast(expr, ty)) {
     error_tok(expr->tok, "invalid cast");
-
-  Node tmp_node = {.kind = ND_CAST, .tok = expr->tok, .cast.op = expr, .ty = ty};
-  if (opt_optimize) {
-    int64_t val = 0;
-    if (is_integer(ty) && is_const_expr_strict(&tmp_node, &val)) {
-      expr->kind = ND_NUM;
-      expr->num.val = val;
-      expr->ty = ty;
-      return expr;
-    }
-
-    if (is_redundant_cast(expr, ty)) {
-      expr->ty = ty;
-      return expr;
-    }
   }
-  Node *node = arena_malloc(&ast_arena, sizeof(Node));
-  *node = tmp_node;
+
+  Node *node = new_node(ND_CAST, expr->tok);
+  node->cast.op = expr;
+  node->ty = ty;
   return node;
 }
 
