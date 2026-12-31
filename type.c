@@ -297,14 +297,16 @@ int32_t btfld_footprint_p2(Member *mem) {
 }
 
 bool is_integer(Type *ty) {
-  TypeKind k = ty->kind;
-  return k == TY_BOOL ||
-         k == TY_PCHAR ||
-         k == TY_CHAR ||
-         k == TY_SHORT ||
-         k == TY_INT ||
-         k == TY_LONG ||
-         k == TY_LONGLONG;
+  switch (ty->kind) {
+  case TY_BOOL:
+  case TY_PCHAR:
+  case TY_CHAR:
+  case TY_SHORT:
+  case TY_INT:
+  case TY_LONG:
+  case TY_LONGLONG: return true;
+  }
+  return false;
 }
 
 bool is_int_class(Type *ty) {
@@ -312,7 +314,12 @@ bool is_int_class(Type *ty) {
 }
 
 bool is_flonum(Type *ty) {
-  return ty->kind == TY_FLOAT || ty->kind == TY_DOUBLE || ty->kind == TY_LDOUBLE;
+  switch (ty->kind) {
+  case TY_FLOAT:
+  case TY_DOUBLE:
+  case TY_LDOUBLE: return true;
+  }
+  return false;
 }
 
 bool is_numeric(Type *ty) {
