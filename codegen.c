@@ -3774,7 +3774,16 @@ static Node *bool_expr_opt(Node *node, bool *flip, bool *is_void) {
       *flip = has_not;
       return node;
     }
+    case ND_COMMA:
+      if (node->m.lhs->kind == ND_CAST &&
+          node->m.lhs->ty->kind == TY_VOID &&
+          node->m.lhs->cast.op->kind == ND_NUM) {
+        node = node->m.rhs;
+        continue;
+      }
+      break;
     }
+
     if (node->ty->kind == TY_BOOL) {
       boolexpr = node;
       boolexpr_has_not = has_not;
