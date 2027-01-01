@@ -182,12 +182,20 @@ typedef enum {
   EVCTX_LOCAL,
 } EvalScope;
 
+typedef enum {
+  ESM_NONE = 0,
+  ESM_ICE,
+  ESM_EXT,
+} EvalStrictMode;
+
 static Obj *globals = &(Obj){0};
 static Scope *scope = &(Scope){0};
 static HashMap symbols;
 static FuncContext *fnctx;
 static bool *eval_recover;
-static bool eval_strict;
+
+static EvalStrictMode eval_strict;
+static EvalStrictMode eval_strictmode;
 
 static EvalScope eval_scope;
 static bool init_is_overlap;
@@ -3668,7 +3676,7 @@ Obj *eval_var_opt(Node *node, int64_t *ofs, bool let_subarray, bool let_atomic) 
 
 static bool is_static_const_var(Obj *var) {
   return var->constexpr_data ||
-         (var->init_data && !var->is_weak && is_const_var(var) && !eval_strict);
+         (var->init_data && !var->is_weak && is_const_var(var) && eval_strict != ESM_ICE);
 }
 
 static bool is_constexpr_complit(Node *node, Obj **var) {
@@ -3858,7 +3866,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   switch (node->kind) {
   case ND_ADD: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) + eval2(rhs, ctx));
   case ND_SUB: {
-    if (!eval_strict && lhs->ty == ty_ptrdiff_t && rhs->ty == ty_ptrdiff_t) {
+    if (eval_strict != ESM_ICE && lhs->ty == ty_ptrdiff_t && rhs->ty == ty_ptrdiff_t) {
       bool same;
       int64_t lofs, rofs;
       if (eval_static_adr_pair(node, &same, &lofs, &rofs))
@@ -3921,7 +3929,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   }
   case ND_EQ:
   case ND_NE:
-    if (!eval_strict && lhs->ty->kind == TY_PTR) {
+    if (eval_strict != ESM_ICE && lhs->ty->kind == TY_PTR) {
       bool same;
       int64_t lofs, rofs;
       if (eval_static_adr_pair(node, &same, &lofs, &rofs))
@@ -3935,32 +3943,32 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   case ND_BITNOT: return eval_sign_extend(ty, ~eval(lhs));
   case ND_LOGAND:
     if (!eval(lhs)) {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(rhs);
       return 0;
     }
     return eval(rhs);
   case ND_LOGOR:
     if (eval(lhs)) {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(rhs);
       return 1;
     }
     return eval(rhs);
   case ND_COND:
     if (eval(node->ctrl.cond)) {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(node->ctrl.els);
       return eval2(node->ctrl.then, ctx);
     } else {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(node->ctrl.then);
       return eval2(node->ctrl.els, ctx);
     }
   case ND_CAST: {
     Node *op = node->cast.op;
 
-    if (eval_strict && !is_ice_cast(node))
+    if (eval_strict == ESM_ICE && !is_ice_cast(node))
       return eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
@@ -4176,7 +4184,7 @@ bool is_const_expr(Node *node, int64_t *val) {
 
 bool is_const_expr_strict(Node *node, int64_t *val) {
   bool prv = eval_strict;
-  eval_strict = true;
+  eval_strict = eval_strictmode;
 
   bool res = is_const_expr(node, val);
 
@@ -4213,7 +4221,7 @@ static bool is_const_bitint(Node *node, BitBuf **result) {
 
 static bool is_const_bitint_strict(Node *node, BitBuf **result) {
   bool prv = eval_strict;
-  eval_strict = true;
+  eval_strict = eval_strictmode;
 
   bool res = is_const_bitint(node, result);
 
@@ -4587,18 +4595,18 @@ static BitBuf *eval_bitint(Node *node) {
   }
   case ND_COND:
     if (eval(node->ctrl.cond)) {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(node->ctrl.els);
       return eval_bitint(node->ctrl.then);
     } else {
-      if (eval_strict)
+      if (eval_strict == ESM_ICE)
         eval_uneval_strict(node->ctrl.then);
       return eval_bitint(node->ctrl.els);
     }
   case ND_CAST: {
     Node *op = node->cast.op;
 
-    if (eval_strict && !is_ice_cast(node))
+    if (eval_strict == ESM_ICE && !is_ice_cast(node))
       return (void *)eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
@@ -6705,6 +6713,7 @@ static Token *free_parsed_tok(Token *tok, Token *end) {
 
 Obj *parse(Token *tok) {
   ty_base_int = ty_int;
+  eval_strictmode = ESM_ICE;
 
   Obj *glb_head = globals;
   Token *free_head = free_alloc ? tok : NULL;
