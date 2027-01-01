@@ -227,6 +227,7 @@ static int64_t eval_fp_int_cast(Node *node);
 static BitBuf *eval_fp_bitint_cast(Node *node);
 static long_double_t eval_double(Node *node);
 static long_double_t eval_double2(Node *node);
+static bool eval_double_cmp(Node *node);
 static BitBuf *eval_bitint(Node *node);
 static void clean_bitint(BitBuf *val, Type *ty);
 static bool is_const_bitint_strict(Node *node, BitBuf **result);
@@ -3744,14 +3745,8 @@ static int64_t eval_cmp(Node *node) {
     case ND_GE: return res != 1;
     }
   } else if (is_flonum(lhs->ty)) {
-    switch (node->kind) {
-    case ND_EQ: return eval_double(lhs) == eval_double(rhs);
-    case ND_NE: return eval_double(lhs) != eval_double(rhs);
-    case ND_LT: return eval_double(lhs) < eval_double(rhs);
-    case ND_LE: return eval_double(lhs) <= eval_double(rhs);
-    case ND_GT: return eval_double(lhs) > eval_double(rhs);
-    case ND_GE: return eval_double(lhs) >= eval_double(rhs);
-    }
+    return eval_double_cmp(node);
+
   } else if (lhs->ty->is_unsigned) {
     switch (node->kind) {
     case ND_EQ: return (uint64_t)eval(lhs) == (uint64_t)eval(rhs);
@@ -4346,25 +4341,28 @@ void eval_fp(Node *node, FPVal *fval) {
   }
 }
 
-#ifndef BOOTSTRAP_NO_FENV
-static int eval_restore_fenv(fenv_t *prv) {
-  int fail;
-  if (eval_scope == EVCTX_CONST || eval_strict)
-    fail = fetestexcept(FE_INVALID | FE_OVERFLOW);
-  else
-    fail = fetestexcept(FE_ALL_EXCEPT);
-
-  fesetenv(prv);
-  return fail;
+static void eval_save_fenv(fenv_t *state) {
+  if (eval_scope != EVCTX_SINIT)
+    feholdexcept(state);
 }
-#endif
+
+static bool eval_restore_fenv(fenv_t *prv) {
+  if (eval_scope != EVCTX_SINIT) {
+    int fail;
+    if (eval_scope == EVCTX_CONST || eval_strict)
+      fail = fetestexcept(FE_INVALID | FE_OVERFLOW);
+    else
+      fail = fetestexcept(FE_ALL_EXCEPT);
+
+    fesetenv(prv);
+    return fail;
+  }
+  return 0;
+}
 
 static int64_t eval_fp_int_cast(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
-  if (eval_scope != EVCTX_SINIT)
-    feholdexcept(&prv);
-#endif
+  eval_save_fenv(&prv);
 
   long_double_t fval = eval_double2(node->cast.op);
 
@@ -4374,20 +4372,14 @@ static int64_t eval_fp_int_cast(Node *node) {
   else
     eval_bitint_fromf80(node->ty->size * 8, &val, node->ty->is_unsigned, fval);
 
-#ifndef BOOTSTRAP_NO_FENV
-  if (eval_scope != EVCTX_SINIT)
-    if (eval_restore_fenv(&prv))
-      return eval_error(node);
-#endif
+  if (eval_restore_fenv(&prv))
+    return eval_error(node);
   return val.as64;
 }
 
 static BitBuf *eval_fp_bitint_cast(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
-  if (eval_scope != EVCTX_SINIT)
-    feholdexcept(&prv);
-#endif
+  eval_save_fenv(&prv);
 
   long_double_t fval = eval_double2(node->cast.op);
 
@@ -4405,28 +4397,42 @@ static BitBuf *eval_fp_bitint_cast(Node *node) {
   default: internal_error();
   }
 
-#ifndef BOOTSTRAP_NO_FENV
-  if (eval_scope != EVCTX_SINIT)
-    if (eval_restore_fenv(&prv))
-      return free(val), (void *)eval_error(node);
-#endif
+  if (eval_restore_fenv(&prv))
+    return free(val), (void *)eval_error(node);
   return val;
 }
 
-static long_double_t eval_double(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
+static bool eval_double_cmp(Node *node) {
   fenv_t prv;
-  if (eval_scope != EVCTX_SINIT)
-    feholdexcept(&prv);
-#endif
+  eval_save_fenv(&prv);
+
+  long_double_t lval = eval_double2(node->m.lhs);
+  long_double_t rval = eval_double2(node->m.rhs);
+
+  bool res;
+  switch (node->kind) {
+  case ND_EQ: res = lval == rval; break;
+  case ND_NE: res = lval != rval; break;
+  case ND_LT: res = lval < rval; break;
+  case ND_LE: res = lval <= rval; break;
+  case ND_GT: res = lval > rval; break;
+  case ND_GE: res = lval >= rval; break;
+  default:    internal_error();
+  }
+
+  if (eval_restore_fenv(&prv))
+    return eval_error(node);
+  return res;
+}
+
+static long_double_t eval_double(Node *node) {
+  fenv_t prv;
+  eval_save_fenv(&prv);
 
   long_double_t val = eval_double2(node);
 
-#ifndef BOOTSTRAP_NO_FENV
-  if (eval_scope != EVCTX_SINIT)
-    if (eval_restore_fenv(&prv))
-      return eval_error(node);
-#endif
+  if (eval_restore_fenv(&prv))
+    return eval_error(node);
   return val;
 }
 
