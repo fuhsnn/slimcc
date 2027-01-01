@@ -355,7 +355,6 @@ void eval_bitint_div(int32_t bits, BitBuf *lh, BitBuf *rh, bool is_unsigned, boo
 
 static int eval_bitint_tof_shared(int32_t bits, BitBuf *op, int32_t scale, int32_t mantb,
                                   int32_t *d, int32_t *s, uint64_t *v, bool is_neg) {
-#ifndef BOOTSTRAP_NO_FENV
   int32_t dig = *d;
   if (dig > scale) {
     feraiseexcept(FE_INEXACT | FE_OVERFLOW);
@@ -399,7 +398,6 @@ static int eval_bitint_tof_shared(int32_t bits, BitBuf *op, int32_t scale, int32
 
   *v = mant;
   *s = span;
-#endif
   return 0;
 }
 
@@ -504,7 +502,6 @@ long_double_t eval_bitint_tof80(int32_t bits, BitBuf *op, bool is_unsigned) {
 static void eval_bitint_fromf_shared(int32_t bits, BitBuf *dst, uint64_t mant,
                                      int32_t mantb, int32_t expo, int32_t scale,
                                      bool is_neg, bool is_unsigned) {
-#ifndef BOOTSTRAP_NO_FENV
   int32_t dig = expo - scale + 2;
   if (dig < 1) {
     feraiseexcept(FE_INEXACT);
@@ -530,7 +527,6 @@ static void eval_bitint_fromf_shared(int32_t bits, BitBuf *dst, uint64_t mant,
 
   if (is_neg)
     eval_bitint_neg(bits, dst);
-#endif
 }
 
 void eval_bitint_fromf32(int32_t bits, BitBuf *dst, bool is_unsigned, float val) {
