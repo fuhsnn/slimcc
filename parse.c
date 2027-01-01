@@ -4349,7 +4349,7 @@ void eval_fp(Node *node, FPVal *fval) {
 #ifndef BOOTSTRAP_NO_FENV
 static int eval_restore_fenv(fenv_t *prv) {
   int fail;
-  if (eval_scope == EVCTX_CONST)
+  if (eval_scope == EVCTX_CONST || eval_strict)
     fail = fetestexcept(FE_INVALID | FE_OVERFLOW);
   else
     fail = fetestexcept(FE_ALL_EXCEPT);
