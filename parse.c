@@ -3858,25 +3858,25 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   case ND_BITXOR: return eval(lhs) ^ eval(rhs);
   case ND_SHL: {
     int64_t lval = eval(lhs);
-    int64_t rval = eval(rhs);
-    if (rval < 0 || rval >= ty->size * 8)
-      return 0;
+    uint64_t rval = eval(rhs);
+    if (rval >= ty->size * 8)
+      return eval_strict ? eval_error(node) : 0;
     return eval_sign_extend(ty, (uint64_t)lval << rval);
   }
   case ND_SHR: {
     int64_t lval = eval(lhs);
-    int64_t rval = eval(rhs);
-    if (rval < 0 || rval >= ty->size * 8)
-      return 0;
+    uint64_t rval = eval(rhs);
+    if (rval >= ty->size * 8)
+      return eval_strict ? eval_error(node) : 0;
     if (ty->size == 4)
       return (uint32_t)lval >> rval;
     return (uint64_t)lval >> rval;
   }
   case ND_SAR: {
     int64_t lval = eval(lhs);
-    int64_t rval = eval(rhs);
-    if (rval < 0 || rval >= ty->size * 8)
-      return 0;
+    uint64_t rval = eval(rhs);
+    if (rval >= ty->size * 8)
+      return eval_strict ? eval_error(node) : 0;
     if (ty->size == 4)
       return (int32_t)lval >> rval;
     return lval >> rval;
