@@ -3296,7 +3296,7 @@ bootstrap_musl() {
  make -f Makefile test-all
  cd ../
 
- git_fetch https://repo.or.cz/libc-test.git 63e36e934e8f2bedf645303a90b64098e2af6c8f libc-test
+ git_fetch https://repo.or.cz/libc-test.git ec48b04fdfb31167e16449104a6b7a78728b6d56 libc-test
  sed -e 's|-frounding-math||g' config.mak.def > config.mak
 
  skips=(
