@@ -3796,13 +3796,17 @@ static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t 
   return true;
 }
 
-static bool is_ice_cast(Node *node) {
-  return is_int_class(node->cast.op->ty) || (node->cast.op->kind == ND_NUM &&
-                                             node->cast.op->tok->kind == TK_PP_NUM &&
-                                             !node->cast.is_fpcond);
+static bool is_non_ice_cast(Node *node) {
+  if (eval_strict != ESM_ICE)
+    return false;
+  if (is_int_class(node->cast.op->ty))
+    return false;
+  return !(node->cast.op->kind == ND_NUM &&
+           node->cast.op->tok->kind == TK_PP_NUM &&
+           !node->cast.is_fpcond);
 }
 
-static bool eval_uneval_strict(Node *node) {
+static bool eval_uneval2(Node *node) {
   if (eval_recover && *eval_recover)
     return 0;
 
@@ -3828,27 +3832,29 @@ static bool eval_uneval_strict(Node *node) {
   case ND_GT:
   case ND_GE:
   case ND_LOGAND:
-  case ND_LOGOR:
-    return eval_uneval_strict(node->m.lhs) && eval_uneval_strict(node->m.rhs);
+  case ND_LOGOR:  return eval_uneval2(node->m.lhs) && eval_uneval2(node->m.rhs);
   case ND_POS:
   case ND_NEG:
   case ND_NOT:
-  case ND_BITNOT: {
-    return eval_uneval_strict(node->m.lhs);
-  }
+  case ND_BITNOT: return eval_uneval2(node->m.lhs);
   case ND_COND:
-    return eval_uneval_strict(node->ctrl.cond) &&
-           eval_uneval_strict(node->ctrl.then) &&
-           eval_uneval_strict(node->ctrl.els);
+    return eval_uneval2(node->ctrl.cond) &&
+           eval_uneval2(node->ctrl.then) &&
+           eval_uneval2(node->ctrl.els);
   case ND_CAST:
-    if (is_ice_cast(node))
-      return eval_uneval_strict(node->cast.op);
-    return eval_error(node);
+    if (is_non_ice_cast(node))
+      return eval_error(node);
+    return eval_uneval2(node->cast.op);
   case ND_NUM: {
     return true;
   }
   }
   return eval_error(node);
+}
+
+static void eval_uneval(Node *node) {
+  if (eval_strict == ESM_ICE)
+    eval_uneval2(node);
 }
 
 static int64_t eval(Node *node) {
@@ -3941,34 +3947,16 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   case ND_GE:     return eval_cmp(node);
   case ND_NOT:    return !eval(lhs);
   case ND_BITNOT: return eval_sign_extend(ty, ~eval(lhs));
-  case ND_LOGAND:
-    if (!eval(lhs)) {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(rhs);
-      return 0;
-    }
-    return eval(rhs);
-  case ND_LOGOR:
-    if (eval(lhs)) {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(rhs);
-      return 1;
-    }
-    return eval(rhs);
+  case ND_LOGAND: return eval(lhs) ? eval(rhs) : (eval_uneval(rhs), 0);
+  case ND_LOGOR:  return eval(lhs) ? (eval_uneval(rhs), 1) : eval(rhs);
   case ND_COND:
-    if (eval(node->ctrl.cond)) {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(node->ctrl.els);
-      return eval2(node->ctrl.then, ctx);
-    } else {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(node->ctrl.then);
-      return eval2(node->ctrl.els, ctx);
-    }
+    return eval(node->ctrl.cond)
+             ? (eval_uneval(node->ctrl.els), eval2(node->ctrl.then, ctx))
+             : (eval_uneval(node->ctrl.then), eval2(node->ctrl.els, ctx));
   case ND_CAST: {
     Node *op = node->cast.op;
 
-    if (eval_strict == ESM_ICE && !is_ice_cast(node))
+    if (is_non_ice_cast(node))
       return eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
@@ -4594,19 +4582,13 @@ static BitBuf *eval_bitint(Node *node) {
     return val;
   }
   case ND_COND:
-    if (eval(node->ctrl.cond)) {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(node->ctrl.els);
-      return eval_bitint(node->ctrl.then);
-    } else {
-      if (eval_strict == ESM_ICE)
-        eval_uneval_strict(node->ctrl.then);
-      return eval_bitint(node->ctrl.els);
-    }
+    return eval(node->ctrl.cond)
+             ? (eval_uneval(node->ctrl.els), eval_bitint(node->ctrl.then))
+             : (eval_uneval(node->ctrl.then), eval_bitint(node->ctrl.els));
   case ND_CAST: {
     Node *op = node->cast.op;
 
-    if (eval_strict == ESM_ICE && !is_ice_cast(node))
+    if (is_non_ice_cast(node))
       return (void *)eval_error(node);
 
     if (op->ty->kind == TY_BITINT) {
