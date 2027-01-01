@@ -488,7 +488,7 @@ test_cproc() {
 }
 
 test_croaring() {
- github_tar RoaringBitmap CRoaring v5.8.2
+ github_tar RoaringBitmap CRoaring v5.8.3
  sed -i 's|^#include <x86intrin.h>|//&|g' include/roaring/portability.h
  use_stdbit '#include <stdint.h>' include/roaring/portability.h
  cmake_init -DROARING_DISABLE_X64=ON -DCMAKE_C_FLAGS=-DROARING_DISABLE_X64=1 -DCMAKE_CXX_FLAGS=-DROARING_DISABLE_X64=1
@@ -569,7 +569,7 @@ test_espruino() {
 }
 
 test_fastlz() {
- git_fetch https://github.com/ariya/FastLZ b1342dabcf5257ab303743c9332fe75e9147a011 fastlz
+ git_fetch https://github.com/ariya/FastLZ 01d7a2e7f67ee98afa1832748c5525c31682de30 fastlz
  git_fetch https://github.com/ariya/compression-corpus 1658609888c9e60e50dc791097d15703745b9720 compression-corpus
  (cd enwik && unzip enwik8.zip)
  cd ../tests
@@ -582,7 +582,7 @@ test_femtolisp() {
 }
 
 test_ffc() {
- github_tar kolemannix ffc.h v26.09.01
+ github_tar kolemannix ffc.h v26.12.01
  use_stdbit ' #include <stdbool.h>' test_src/sonicsv.h
  cmake_init
  make && ctest
@@ -659,7 +659,7 @@ test_gdbm() {
 }
 
 test_genann() {
- github_tar codeplea genann v1.1.1
+ github_tar codeplea genann v1.2.0
  make check
 }
 
@@ -783,7 +783,7 @@ test_gtar() {
 }
 
 test_gumbo() {
- codeberg_tar gumbo-parser gumbo-parser 0.14.1
+ codeberg_tar gumbo-parser gumbo-parser 0.14.2
  muon_init
  muon_build
  muon_test
@@ -874,7 +874,7 @@ test_incbin() {
 }
 
 test_indexc() {
- git_fetch https://github.com/kostya/index-c 7a359e30b715791667f199182f29b06237a72336 indexc
+ git_fetch https://github.com/kostya/index-c 355849ca6554eb5ed9926c5ab6bae1fc72c3fb92 indexc
  $CC index.c -lm -lpthread -o ./index
  TEST=1 ./index
 }
@@ -952,7 +952,7 @@ test_jsmn() {
 }
 
 test_jsonparser() {
- git_fetch https://github.com/json-parser/json-parser 98cdbe24d04190e983e679a7c46def55209f6f93 jsonparser
+ git_fetch https://github.com/json-parser/json-parser 2ac3cfdb84a3cbe99278783cfd995d8abe2f970d jsonparser
  cd tests
  $CC test.c ../json.c -I ../ -lm -o test
  ./test
@@ -1234,7 +1234,7 @@ test_libpcre2() {
 }
 
 test_libpkgconf() {
- github_tar pkgconf pkgconf pkgconf-3.0.11
+ github_tar pkgconf pkgconf pkgconf-3.0.12
  sh autogen.sh
  fix_and_configure
  make check
@@ -1514,7 +1514,7 @@ test_lzo() {
 }
 
 test_mawk() {
- github_tar ThomasDickey mawk-snapshots t20261228
+ github_tar ThomasDickey mawk-snapshots t20261231
  ./configure
  make check
 }
@@ -1552,7 +1552,7 @@ test_metalang99() {
 }
 
 test_micropython() {
- github_clone micropython micropython v1.29.0
+ github_clone micropython micropython v1.30.0
  use_stdbit "#include <stdbool.h>" py/misc.h
  # sed -i 's|inline MP_ALWAYSINLINE const|static inline const|g' py/misc.h ## if without CFLAGS_EXTRA=-ffake-always-inline
  replace_line "#if defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 8)" "#if 1" py/nlrx64.c
@@ -1584,7 +1584,7 @@ test_mimick() {
 }
 
 test_minimp3() {
- git_fetch https://github.com/lieff/minimp3 928adbca79502dbeb4cd6dc8194c31c36228e221 minimp3
+ git_fetch https://github.com/lieff/minimp3 e73087afd1ffbdb66ae22598d419fee8ec667163 minimp3
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD
  bash scripts/test.sh
  "$CC" -o minimp3 minimp3_test.c -lm -DMINIMP3_NO_SIMD -DMINIMP3_FLOAT_OUTPUT
@@ -1629,7 +1629,7 @@ test_mjson() {
 }
 
 test_mlib() {
- git_fetch https://github.com/P-p-H-d/mlib 93cddfb56c32976d8aeefd45ef9094167f64b285 mlib
+ git_fetch https://github.com/P-p-H-d/mlib 8f788f2f0f375bebb5f7f7cabfa5c3c777057143 mlib
  make check CC="$CC -std=c23" CC99="$CC -std=c23" CC11="$CC -std=c23" CFLAGS=
 }
 
@@ -1856,7 +1856,7 @@ test_openrc() {
 }
 
 test_openssh() {
- github_tar openssh openssh-portable V_10_7_P1
+ github_tar openssh openssh-portable V_10_7_P2
  ./configure
  make unit
 }
@@ -2393,7 +2393,7 @@ test_tinycthread() {
 }
 
 test_tinyexpr() {
- github_tar codeplea tinyexpr v1.1.1
+ github_tar codeplea tinyexpr v1.2
  make CC=$CC smoke_pr
 }
 
@@ -2933,7 +2933,7 @@ build_libsoldout() {
 }
 
 build_liburing() {
- github_tar axboe liburing liburing-2.15
+ github_tar axboe liburing liburing-2.16
  sed -i 's|__builtin_clz(x)|({__asm("bsrl %0,%0; xorl $31,%0":"+r"(x)); x;})|g' src/setup.c
  use_stdatomic '#include <stdio.h>' test/35fa71a030ca.c
  use_stdatomic '#include <stdio.h>' test/double-poll-crash.c
