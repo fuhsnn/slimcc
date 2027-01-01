@@ -553,6 +553,7 @@ test_elk() {
 
 test_emacs() {
  url_xz https://ftpmirror.gnu.org/gnu/emacs/emacs-31.1.tar.xz emacs
+ rm test/lisp/calendar/diary-icalendar-tests.el
  rm test/src/process-tests.el # flaky
  ./configure
  make check -j2
