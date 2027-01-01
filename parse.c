@@ -4303,7 +4303,6 @@ void eval_fp(Node *node, FPVal *fval) {
   }
 }
 
-#ifndef BOOTSTRAP_NO_FENV
 static void eval_save_fenv(fenv_t *state) {
   if (eval_scope != EVCTX_SINIT)
     feholdexcept(state);
@@ -4322,13 +4321,10 @@ static bool eval_restore_fenv(fenv_t *prv) {
   }
   return 0;
 }
-#endif
 
 static int64_t eval_fp_int_cast(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
   eval_save_fenv(&prv);
-#endif
 
   long_double_t fval = eval_double2(node->cast.op);
 
@@ -4338,18 +4334,14 @@ static int64_t eval_fp_int_cast(Node *node) {
   else
     eval_bitint_fromf80(node->ty->size * 8, &val, node->ty->is_unsigned, fval);
 
-#ifndef BOOTSTRAP_NO_FENV
   if (eval_restore_fenv(&prv))
     return eval_error(node);
-#endif
   return val.as64;
 }
 
 static BitBuf *eval_fp_bitint_cast(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
   eval_save_fenv(&prv);
-#endif
 
   long_double_t fval = eval_double2(node->cast.op);
 
@@ -4367,18 +4359,14 @@ static BitBuf *eval_fp_bitint_cast(Node *node) {
   default: internal_error();
   }
 
-#ifndef BOOTSTRAP_NO_FENV
   if (eval_restore_fenv(&prv))
     return free(val), (void *)eval_error(node);
-#endif
   return val;
 }
 
 static bool eval_double_cmp(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
   eval_save_fenv(&prv);
-#endif
 
   long_double_t lval = eval_double2(node->m.lhs);
   long_double_t rval = eval_double2(node->m.rhs);
@@ -4394,25 +4382,19 @@ static bool eval_double_cmp(Node *node) {
   default:    internal_error();
   }
 
-#ifndef BOOTSTRAP_NO_FENV
   if (eval_restore_fenv(&prv))
     return eval_error(node);
-#endif
   return res;
 }
 
 static long_double_t eval_double(Node *node) {
-#ifndef BOOTSTRAP_NO_FENV
   fenv_t prv;
   eval_save_fenv(&prv);
-#endif
 
   long_double_t val = eval_double2(node);
 
-#ifndef BOOTSTRAP_NO_FENV
   if (eval_restore_fenv(&prv))
     return eval_error(node);
-#endif
   return val;
 }
 

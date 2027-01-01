@@ -32,10 +32,11 @@
 #  pragma GCC optimize("-frounding-math,-fsignaling-nans")
 # endif
 #else
+# define fegetround() FE_TONEAREST
 # define feholdexcept(x)
 # define feraiseexcept(x)
-# define fetestexcept(x)
-# define fegetround() FE_TONEAREST
+# define fesetenv(x)
+# define fetestexcept(x) 0
 # define FE_TONEAREST 1
 # define FE_DOWNWARD 1
 # define FE_UPWARD 1
