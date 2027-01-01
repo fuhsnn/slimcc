@@ -3794,8 +3794,9 @@ static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t 
 }
 
 static bool is_ice_cast(Node *node) {
-  return is_int_class(node->cast.op->ty) ||
-         (node->cast.op->kind == ND_NUM && !node->cast.is_fpcond);
+  return is_int_class(node->cast.op->ty) || (node->cast.op->kind == ND_NUM &&
+                                             node->cast.op->tok->kind == TK_PP_NUM &&
+                                             !node->cast.is_fpcond);
 }
 
 static bool eval_uneval_strict(Node *node) {
@@ -4367,20 +4368,18 @@ static int64_t eval_fp_int_cast(Node *node) {
 
   long_double_t fval = eval_double2(node->cast.op);
 
-  int64_t val;
+  BitBuf val;
   if (node->ty->kind == TY_BOOL)
-    val = !!fval;
-  else if (node->ty->size == 8 && node->ty->is_unsigned)
-    val = (uint64_t)fval;
+    val.as64 = !!fval;
   else
-    val = eval_sign_extend(node->ty, fval);
+    eval_bitint_fromf80(node->ty->size * 8, &val, node->ty->is_unsigned, fval);
 
 #ifndef BOOTSTRAP_NO_FENV
   if (eval_scope != EVCTX_SINIT)
     if (eval_restore_fenv(&prv))
       return eval_error(node);
 #endif
-  return val;
+  return val.as64;
 }
 
 static BitBuf *eval_fp_bitint_cast(Node *node) {
