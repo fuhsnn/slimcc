@@ -238,6 +238,7 @@ static long_double_t eval_double2(Node *node);
 static bool eval_double_cmp(Node *node);
 static BitBuf *eval_bitint(Node *node);
 static void clean_bitint(BitBuf *val, Type *ty);
+static bool is_const_expr_strict(Node *node, int64_t *val);
 static bool is_const_bitint_strict(Node *node, BitBuf **result);
 static Node *conditional(Token **rest, Token *tok);
 static bool addsub_overload(Node **lhs, Node **rhs);
@@ -4170,7 +4171,7 @@ bool is_const_expr(Node *node, int64_t *val) {
   return !failed;
 }
 
-bool is_const_expr_strict(Node *node, int64_t *val) {
+static bool is_const_expr_strict(Node *node, int64_t *val) {
   bool prv = eval_strict;
   eval_strict = eval_strictmode;
 
@@ -4217,14 +4218,28 @@ static bool is_const_bitint_strict(Node *node, BitBuf **result) {
   return res;
 }
 
-bool is_const_zero_bitint(Node *node) {
-  BitBuf *val = NULL;
-  if (is_const_bitint_strict(node, &val)) {
-    bool res = eval_bitint_to_bool(node->ty->bit_cnt, val);
-    free(val);
-    return !res;
+bool is_null_ptr_constant(Node *node) {
+  if (node->ty->kind == TY_NULLPTR)
+    return true;
+
+  if (node->kind == ND_CAST &&
+      node->ty->kind == TY_PTR &&
+      node->ty->base->kind == TY_VOID &&
+      !node->ty->base->qual)
+    node = node->cast.op;
+
+  if (node->ty->kind == TY_BITINT) {
+    BitBuf *val = NULL;
+    if (is_const_bitint_strict(node, &val)) {
+      bool res = eval_bitint_to_bool(node->ty->bit_cnt, val);
+      free(val);
+      return !res;
+    }
+    return false;
   }
-  return false;
+
+  int64_t val;
+  return is_integer(node->ty) && is_const_expr_strict(node, &val) && val == 0;
 }
 
 static void eval_static_assert(Token **rest, Token *tok) {

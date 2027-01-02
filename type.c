@@ -656,23 +656,6 @@ static int int_rank(Type *t) {
   internal_error();
 }
 
-bool is_null_ptr_constant(Node *node) {
-  if (node->ty->kind == TY_NULLPTR)
-    return true;
-
-  if (node->kind == ND_CAST &&
-      node->ty->kind == TY_PTR &&
-      node->ty->base->kind == TY_VOID &&
-      !node->ty->base->qual)
-    node = node->cast.op;
-
-  if (node->ty->kind == TY_BITINT)
-    return is_const_zero_bitint(node);
-
-  int64_t val;
-  return is_integer(node->ty) && is_const_expr_strict(node, &val) && val == 0;
-}
-
 static void int_promotion(Node **node) {
   Type *ty = (*node)->ty;
   int bit_width;
