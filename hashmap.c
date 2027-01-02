@@ -9,23 +9,40 @@
 
 S_ASSERT(INIT_SIZE > 0 && SHOULD_REHASH(INIT_SIZE - 1, INIT_SIZE))
 
-static uint64_t fnv_hash(const char *s, int len) {
-  uint64_t hash = 0xcbf29ce484222325;
+static uint32_t fnv_hash(const char *s, int len) {
+  uint32_t hash = 0x811c9dc5;
   for (int i = 0; i < len; i++) {
-    hash *= 0x100000001b3;
     hash ^= (unsigned char)s[i];
+    hash *= 0x01000193;
   }
   return hash;
+}
+
+static void rehash_put(HashMap *map, HashEntry *orig) {
+  uint32_t msk = map->capacity - 1;
+  HashEntry *buckets = map->buckets;
+
+  for (uint32_t idx = orig->hash;;) {
+    HashEntry *ent = &buckets[idx++ & msk];
+
+    if (!ent->key) {
+      memcpy(ent, orig, sizeof(HashEntry));
+      map->used++;
+      return;
+    }
+  }
 }
 
 // Make room for new entries in a given hashmap by removing
 // tombstones and possibly extending the bucket size.
 static void rehash(HashMap *map) {
-  // Compute the size of the new hashmap.
   int32_t nkeys = 0;
-  for (int32_t i = 0; i < map->capacity; i++)
-    if (map->buckets[i].key && map->buckets[i].key != TOMBSTONE)
+
+  for (int32_t i = 0; i < map->capacity; i++) {
+    HashEntry *ent = &map->buckets[i];
+    if (ent->key && ent->key != TOMBSTONE)
       nkeys++;
+  }
 
   int64_t cap = map->capacity;
   if ((int64_t)nkeys * 2 > cap) {
@@ -34,18 +51,15 @@ static void rehash(HashMap *map) {
       internal_error();
   }
 
-  // Create a new hashmap and copy all key-values.
-  HashMap map2 = {0};
+  HashMap map2 = {.capacity = cap};
   map2.buckets = calloc(cap, sizeof(HashEntry));
-  map2.capacity = cap;
 
-  for (int i = 0; i < map->capacity; i++) {
+  for (int32_t i = 0; i < map->capacity; i++) {
     HashEntry *ent = &map->buckets[i];
     if (ent->key && ent->key != TOMBSTONE)
-      hashmap_put2(&map2, ent->key, ent->keylen, ent->val);
+      rehash_put(&map2, ent);
   }
 
-  assert(map2.used == nkeys);
   free(map->buckets);
   *map = map2;
 }
@@ -54,24 +68,21 @@ static HashEntry *get_entry(HashMap *map, const char *key, int keylen) {
   if (!map->buckets)
     return NULL;
 
-  uint64_t hash = fnv_hash(key, keylen);
-  uint64_t msk = map->capacity - 1;
+  uint32_t hash = fnv_hash(key, keylen);
+  uint32_t msk = map->capacity - 1;
   HashEntry *buckets = map->buckets;
 
-  for (;;) {
-    HashEntry *ent = &buckets[hash++ & msk];
+  for (uint32_t idx = hash;;) {
+    HashEntry *ent = &buckets[idx++ & msk];
 
-    switch ((uintptr_t)ent->key) {
-    case 0: {
+    if (!ent->key)
       return NULL;
-    }
-    default:
-      if (ent->keylen == keylen && !memcmp(ent->key, key, keylen))
-        return ent;
-    case TOMBSTONE_CASE: {
-      break;
-    }
-    }
+
+    if (ent->hash == hash &&
+        ent->key != TOMBSTONE &&
+        ent->keylen == keylen &&
+        !memcmp(ent->key, key, keylen))
+      return ent;
   }
 }
 
@@ -83,26 +94,26 @@ HashEntry *hashmap_get_or_insert(HashMap *map, const char *key, int keylen) {
     rehash(map);
   }
 
-  uint64_t hash = fnv_hash(key, keylen);
-  uint64_t msk = map->capacity - 1;
+  uint32_t hash = fnv_hash(key, keylen);
+  uint32_t msk = map->capacity - 1;
   HashEntry *buckets = map->buckets;
 
-  for (;;) {
-    HashEntry *ent = &buckets[hash++ & msk];
+  for (uint32_t idx = hash;;) {
+    HashEntry *ent = &buckets[idx++ & msk];
 
-    switch ((uintptr_t)ent->key) {
-    case 0:
-      ent->key = key;
+    if (!ent->key) {
       ent->keylen = keylen;
+      ent->hash = hash;
+      ent->key = key;
       map->used++;
       return ent;
-    default:
-      if (ent->keylen == keylen && !memcmp(ent->key, key, keylen))
-        return ent;
-    case TOMBSTONE_CASE: {
-      break;
     }
-    }
+
+    if (ent->hash == hash &&
+        ent->key != TOMBSTONE &&
+        ent->keylen == keylen &&
+        !memcmp(ent->key, key, keylen))
+      return ent;
   }
 }
 

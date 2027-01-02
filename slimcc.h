@@ -252,8 +252,9 @@ extern bool free_alloc;
 //
 
 typedef struct {
+  int32_t keylen;
+  uint32_t hash;
   const char *key;
-  int keylen;
   void *val;
 } HashEntry;
 
@@ -274,7 +275,6 @@ void hashmap_test(void);
 
 // Represents a deleted hash entry
 #define TOMBSTONE ((void *)-1)
-#define TOMBSTONE_CASE ((uintptr_t)-1)
 
 //
 // strings.c
