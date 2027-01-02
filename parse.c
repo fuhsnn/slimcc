@@ -177,16 +177,17 @@ struct FuncContext {
 };
 
 typedef enum {
-  EVCTX_SINIT = 0,
-  EVCTX_CONST,
-  EVCTX_LOCAL,
-} EvalScope;
+  M_NONE = 0,
+  M_LVAR = 1,
+  M_EV_ICE = 1 << 1,
+  M_DETECT_OVF = 1 << 2,
+  M_FE_INEXACT = 1 << 4,
+  M_FE_ALL = 1 << 5,
 
-typedef enum {
-  ESM_NONE = 0,
-  ESM_ICE,
-  ESM_EXT,
-} EvalStrictMode;
+  MODE_SINIT = M_NONE,
+  MODE_SASSERT = M_FE_INEXACT,
+  MODE_FNBODY = M_LVAR | M_FE_ALL,
+} Mode;
 
 static Obj *globals = &(Obj){0};
 static Scope *scope = &(Scope){0};
@@ -194,10 +195,9 @@ static HashMap symbols;
 static FuncContext *fnctx;
 static bool *eval_recover;
 
-static EvalStrictMode eval_strict;
-static EvalStrictMode eval_strictmode;
+static Mode ctx_mode;
+static Mode mode_ice;
 
-static EvalScope eval_scope;
 static bool init_is_overlap;
 
 static bool is_type_kw(TokenKind kind);
@@ -1393,8 +1393,8 @@ static void func_params(Token *tok, Type *fn_ty, bool is_def) {
   }
 
   if (is_typename(tok)) {
-    EvalScope prv_evsc = eval_scope;
-    eval_scope = EVCTX_LOCAL;
+    Mode prv_m = ctx_mode;
+    ctx_mode = MODE_FNBODY;
 
     enter_fn_scope(fn_ty);
 
@@ -1429,7 +1429,7 @@ static void func_params(Token *tok, Type *fn_ty, bool is_def) {
     fn_ty->param_list = head.param_next;
 
     leave_scope();
-    eval_scope = prv_evsc;
+    ctx_mode = prv_m;
     return;
   }
 
@@ -1970,7 +1970,7 @@ static Node *calc_vla(Type *ty, Token *tok) {
   Node *n = NULL;
   do {
     if (ty->kind == TY_VLA && ty->vla_len_expr && !ty->vla_len_val) {
-      if (eval_scope != EVCTX_LOCAL) {
+      if (!(ctx_mode & M_LVAR)) {
         chain_expr(&n, new_unknown(ty_size_t, ty->vla_len_expr->tok));
         continue;
       }
@@ -2243,7 +2243,7 @@ static void designation(Token **rest, Token *tok, Initializer *init, bool post_b
     prepare_array_init(init, init->ty);
 
     Token *start = tok;
-    if (begin == end || eval_scope != EVCTX_LOCAL) {
+    if (begin == end || !(ctx_mode & M_LVAR)) {
       for (int i = begin; i <= end; i++)
         designation(&tok, start, &init->list.data[i], true, ctx);
     } else {
@@ -2986,8 +2986,8 @@ static void gvar_initializer2(Initializer *init, Obj *var) {
 }
 
 static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
-  EvalScope prv = eval_scope;
-  eval_scope = EVCTX_SINIT;
+  Mode prv = ctx_mode;
+  ctx_mode = M_NONE;
 
   Initializer init = {0};
   initializer(rest, tok, &init, var);
@@ -2996,7 +2996,7 @@ static void gvar_initializer(Token **rest, Token *tok, Obj *var) {
 
   free_initializers(&init);
 
-  eval_scope = prv;
+  ctx_mode = prv;
 }
 
 static void constexpr_initializer(Token **rest, Token *tok, Obj *init_var, Obj *var) {
@@ -3677,7 +3677,7 @@ Obj *eval_var_opt(Node *node, int64_t *ofs, bool let_subarray, bool let_atomic) 
 
 static bool is_static_const_var(Obj *var) {
   return var->constexpr_data ||
-         (var->init_data && !var->is_weak && is_const_var(var) && eval_strict != ESM_ICE);
+         (var->init_data && !var->is_weak && is_const_var(var) && !(ctx_mode & M_EV_ICE));
 }
 
 static bool is_constexpr_complit(Node *node, Obj **var) {
@@ -3798,7 +3798,7 @@ static bool eval_static_adr_pair(Node *node, bool *same, int64_t *lofs, int64_t 
 }
 
 static bool is_non_ice_cast(Node *node) {
-  if (eval_strict != ESM_ICE)
+  if (!(ctx_mode & M_EV_ICE))
     return false;
   if (is_int_class(node->cast.op->ty))
     return false;
@@ -3854,7 +3854,7 @@ static bool eval_uneval2(Node *node) {
 }
 
 static void eval_uneval(Node *node) {
-  if (eval_strict == ESM_ICE)
+  if (ctx_mode & M_EV_ICE)
     eval_uneval2(node);
 }
 
@@ -3873,7 +3873,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
   switch (node->kind) {
   case ND_ADD: return eval_sign_extend(ty, (uint64_t)eval2(lhs, ctx) + eval2(rhs, ctx));
   case ND_SUB: {
-    if (eval_strict != ESM_ICE && lhs->ty == ty_ptrdiff_t && rhs->ty == ty_ptrdiff_t) {
+    if (!(ctx_mode & M_EV_ICE) && lhs->ty == ty_ptrdiff_t && rhs->ty == ty_ptrdiff_t) {
       bool same;
       int64_t lofs, rofs;
       if (eval_static_adr_pair(node, &same, &lofs, &rofs))
@@ -3890,7 +3890,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     if (ty->is_unsigned)
       return (uint64_t)lval / rval;
     if (rval == -1 && (lval == INT64_MIN || (lval == INT32_MIN && ty->size == 4)))
-      return eval_strict ? eval_error(node) : lval;
+      return (ctx_mode & M_DETECT_OVF) ? eval_error(node) : lval;
     return lval / rval;
   }
   case ND_REM: {
@@ -3901,7 +3901,7 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     if (ty->is_unsigned)
       return (uint64_t)lval % rval;
     if (rval == -1 && (lval == INT64_MIN || (lval == INT32_MIN && ty->size == 4)))
-      return eval_strict ? eval_error(node) : 0;
+      return (ctx_mode & M_DETECT_OVF) ? eval_error(node) : 0;
     return lval % rval;
   }
   case ND_POS:    return eval(lhs);
@@ -3913,14 +3913,14 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     int64_t lval = eval(lhs);
     uint64_t rval = eval(rhs);
     if (rval >= ty->size * 8)
-      return eval_strict ? eval_error(node) : 0;
+      return (ctx_mode & M_DETECT_OVF) ? eval_error(node) : 0;
     return eval_sign_extend(ty, (uint64_t)lval << rval);
   }
   case ND_SHR: {
     int64_t lval = eval(lhs);
     uint64_t rval = eval(rhs);
     if (rval >= ty->size * 8)
-      return eval_strict ? eval_error(node) : 0;
+      return (ctx_mode & M_DETECT_OVF) ? eval_error(node) : 0;
     if (ty->size == 4)
       return (uint32_t)lval >> rval;
     return (uint64_t)lval >> rval;
@@ -3929,14 +3929,14 @@ static int64_t eval2(Node *node, EvalContext *ctx) {
     int64_t lval = eval(lhs);
     uint64_t rval = eval(rhs);
     if (rval >= ty->size * 8)
-      return eval_strict ? eval_error(node) : 0;
+      return (ctx_mode & M_DETECT_OVF) ? eval_error(node) : 0;
     if (ty->size == 4)
       return (int32_t)lval >> rval;
     return lval >> rval;
   }
   case ND_EQ:
   case ND_NE:
-    if (eval_strict != ESM_ICE && lhs->ty->kind == TY_PTR) {
+    if (!(ctx_mode & M_EV_ICE) && lhs->ty->kind == TY_PTR) {
       bool same;
       int64_t lofs, rofs;
       if (eval_static_adr_pair(node, &same, &lofs, &rofs))
@@ -4172,12 +4172,12 @@ bool is_const_expr(Node *node, int64_t *val) {
 }
 
 static bool is_const_expr_strict(Node *node, int64_t *val) {
-  bool prv = eval_strict;
-  eval_strict = eval_strictmode;
+  bool prv = ctx_mode;
+  ctx_mode = mode_ice;
 
   bool res = is_const_expr(node, val);
 
-  eval_strict = prv;
+  ctx_mode = prv;
   return res;
 }
 
@@ -4209,12 +4209,12 @@ static bool is_const_bitint(Node *node, BitBuf **result) {
 }
 
 static bool is_const_bitint_strict(Node *node, BitBuf **result) {
-  bool prv = eval_strict;
-  eval_strict = eval_strictmode;
+  bool prv = ctx_mode;
+  ctx_mode = mode_ice;
 
   bool res = is_const_bitint(node, result);
 
-  eval_strict = prv;
+  ctx_mode = prv;
   return res;
 }
 
@@ -4243,8 +4243,8 @@ bool is_null_ptr_constant(Node *node) {
 }
 
 static void eval_static_assert(Token **rest, Token *tok) {
-  EvalScope prv_evsc = eval_scope;
-  eval_scope = EVCTX_CONST;
+  Mode prv = ctx_mode;
+  ctx_mode = MODE_SASSERT;
 
   Node *node = conditional(&tok, skip_tk(tok, TK_LPAREN));
   add_type(node);
@@ -4260,7 +4260,7 @@ static void eval_static_assert(Token **rest, Token *tok) {
     error_tok(tok, "static_assert argument not integer");
   }
 
-  eval_scope = prv_evsc;
+  ctx_mode = prv;
 
   if (!res)
     error_tok(tok, "static assertion failed");
@@ -4274,8 +4274,8 @@ static void eval_static_assert(Token **rest, Token *tok) {
 }
 
 static int64_t const_expr2(Token **rest, Token *tok, Type **ty) {
-  EvalScope prv_evsc = eval_scope;
-  eval_scope = EVCTX_CONST;
+  Mode prv = ctx_mode;
+  ctx_mode = MODE_SASSERT;
 
   Node *node = conditional(rest, tok);
   add_type(node);
@@ -4293,7 +4293,7 @@ static int64_t const_expr2(Token **rest, Token *tok, Type **ty) {
   } else {
     error_tok(node->tok, "expression not integer");
   }
-  eval_scope = prv_evsc;
+  ctx_mode = prv;
   return val;
 }
 
@@ -4353,17 +4353,17 @@ void eval_fp(Node *node, FPVal *fval) {
 }
 
 static void eval_save_fenv(fenv_t *state) {
-  if (eval_scope != EVCTX_SINIT)
+  if (ctx_mode & (M_FE_ALL | M_FE_INEXACT))
     feholdexcept(state);
 }
 
 static bool eval_restore_fenv(fenv_t *prv) {
-  if (eval_scope != EVCTX_SINIT) {
+  if (ctx_mode & (M_FE_ALL | M_FE_INEXACT)) {
     int fail;
-    if (eval_scope == EVCTX_CONST || eval_strict)
-      fail = fetestexcept(FE_INVALID | FE_OVERFLOW);
-    else
+    if (ctx_mode & M_FE_ALL)
       fail = fetestexcept(FE_ALL_EXCEPT);
+    else
+      fail = fetestexcept(FE_INVALID | FE_OVERFLOW);
 
     fesetenv(prv);
     return fail;
@@ -4856,7 +4856,7 @@ static Node *vla_cond_result_len2(Type *ty) {
 }
 
 Type *vla_cond_result_len(Type *ty1, Type *ty2, Type *base, Node **cond, Obj **cond_var) {
-  if (eval_scope != EVCTX_LOCAL)
+  if (!(ctx_mode & M_LVAR))
     return vla_of(base, new_unknown(ty_size_t, (*cond)->tok), 0);
 
   Node *len1 = vla_cond_result_len2(ty1);
@@ -5094,7 +5094,7 @@ static Node *new_add(Node *lhs, Node *rhs, Token *tok) {
   if (int_or_trunc_bitint(&lhs, false) && rhs->ty->base) {
     Node *sz = ptr_base_size(rhs->ty, tok);
 
-    if (rhs->ty->base->kind == TY_VLA && eval_scope == EVCTX_LOCAL) {
+    if (rhs->ty->base->kind == TY_VLA && ctx_mode & M_LVAR) {
       Obj *tmp = new_lvar(lhs->ty);
       Node *n = new_binary(ND_ASSIGN, new_var_node(tmp, tok), lhs, tok);
       sz = new_binary(ND_MUL, sz, new_var_node(tmp, tok), tok);
@@ -5857,7 +5857,7 @@ static Node *compound_literal(Token **rest, Token *tok) {
 
   tok = skip_tk(tok, TK_RPAREN);
 
-  if (eval_scope == EVCTX_SINIT || (attr.strg & SC_STATIC)) {
+  if (attr.strg & SC_STATIC || !(ctx_mode & M_LVAR)) {
     Obj *var = new_anon_gvar(ty);
     var->is_compound_lit = true;
     var->alt_align = attr.align;
@@ -6464,8 +6464,8 @@ static void func_definition(Token **rest, Token *tok, Obj *fn, Type *ty) {
   Type *prot_ty = fn->ty;
   fn->ty = ty;
 
-  EvalScope prv_evsc = eval_scope;
-  eval_scope = EVCTX_LOCAL;
+  Mode prv_mode = ctx_mode;
+  ctx_mode = MODE_FNBODY;
 
   fnctx = &(FuncContext){.fn = fn};
 
@@ -6502,7 +6502,7 @@ static void func_definition(Token **rest, Token *tok, Obj *fn, Type *ty) {
   emit_text(fn);
 
   fnctx = NULL;
-  eval_scope = prv_evsc;
+  ctx_mode = prv_mode;
 }
 
 static void set_returns_twice(Obj *fn) {
@@ -6710,7 +6710,7 @@ static Token *free_parsed_tok(Token *tok, Token *end) {
 
 Obj *parse(Token *tok) {
   ty_base_int = ty_int;
-  eval_strictmode = ESM_ICE;
+  mode_ice = M_EV_ICE | M_DETECT_OVF | M_FE_INEXACT;
 
   Obj *glb_head = globals;
   Token *free_head = free_alloc ? tok : NULL;
